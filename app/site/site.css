@@ -1,5 +1,5 @@
 /* Ten Dollar Words, the website. A galley proof: warm paper, graphite type, a red pencil for money
-   and a blue one for notes. Display type is Source Serif 4 (loaded from Google Fonts, as in the app). */
+   and a blue one for notes. Display type is Source Serif 4 (served from /fonts/, as in the app). */
 :root {
   color-scheme: light;
   --paper: #fbfaf6;

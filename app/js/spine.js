@@ -46,7 +46,7 @@
     t.textContent = empty ? 'Untitled' : title;
     $('spine-title').classList.toggle('is-untitled', empty);
     $('spine-title').setAttribute('aria-label', 'Properties of “' + (empty ? 'Untitled' : title) + '”');
-    document.title = (empty ? 'Untitled' : title) + ' - Ten Dollar Words';
+    document.title = empty ? 'Ten Dollar Words' : title + ' · Ten Dollar Words'; // an empty draft has no name to show
     // A part of a project: the projects holding it, each a way back (Book › Chapter 3).
     const crumbs = $('spine-crumbs');
     if (crumbs) {
