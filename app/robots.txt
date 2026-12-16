@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /api/
+Disallow: /edit
+Sitemap: https://tendollarwords.cristianbagrin.com/sitemap.xml
