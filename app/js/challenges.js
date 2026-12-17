@@ -222,7 +222,8 @@
       params: { easy: { min: 30 }, medium: { min: 50 }, hard: { min: 80 } },
       size: (ctx, p) => [p.min, 1e9],
       desc: (p) => 'Your budget shrinks by $10 every minute you write. Get to ' + words(p.min) + ' without going over.',
-      start(text, ctx) { return { startBudget: ctx.budget, startWords: countWords(text) }; },
+      // A draft with no budget starts with room for twice the goal past what's written.
+      start(text, ctx, p) { return { startBudget: ctx.budget || (countWords(text) + 2 * ((p && p.min) || 50)) * 10, startWords: countWords(text) }; },
       // The budget now: $10 less for every whole minute the tab was open and visible.
       budgetAt: (data, activeMs) => Math.max(10, (data.startBudget || 0) - 10 * Math.floor((activeMs || 0) / 60000)),
       check(text, ctx, p) {
@@ -733,7 +734,7 @@
     const o = opts || {};
     const rand = o.rand || Math.random;
     const n = o.n || (rand() < 0.5 ? 2 : 3);
-    const pool = LIST.filter((c) => o.ai !== false || !c.ai).map((c) => c.id);
+    const pool = LIST.filter((c) => fits(c, o)).map((c) => c.id);
     for (let tries = 0; tries < 60; tries++) {
       const order = pickN(pool, pool.length, rand);
       const out = [];
@@ -745,9 +746,11 @@
     return pickN(pool, 1, rand);
   }
 
+  // Exact change (A1) needs a budget to land on.
+  const fits = (c, o) => (o.ai !== false || !c.ai) && !(c.id === 'A1' && o.ctx && o.ctx.budget === 0);
   function roll(opts) {
     const o = opts || {};
-    const pool = LIST.filter((c) => o.ai !== false || !c.ai);
+    const pool = LIST.filter((c) => fits(c, o));
     return pick(pool, o.rand).id;
   }
 

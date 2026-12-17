@@ -117,7 +117,7 @@
     if (!c) return;
     if (aiCtrl) { aiCtrl.abort(); aiCtrl = null; }
     busy = '';
-    if ((has(c, 'A5') || has(c, 'A6')) && app() && c.prev && c.prev.budget && draft.budget !== c.prev.budget) app().setBudget(c.prev.budget);
+    if ((has(c, 'A5') || has(c, 'A6')) && app() && c.prev && typeof c.prev.budget === 'number' && draft.budget !== c.prev.budget) app().setBudget(c.prev.budget);
     if (c.prev && c.prev.changedNb && app()) {
       draft.nb = c.prev.nb;
       app().setBackspaceOff(!!c.prev.off);
@@ -433,7 +433,8 @@
     for (const cat of R().CATEGORIES) {
       for (const c of R().LIST.filter((x) => x.cat === cat.key)) {
         const p = R().paramsOf(c, level());
-        out.push({ id: c.id, cat: cat.name, name: c.name, desc: c.desc(p, {}, { budget: draft ? draft.budget : 2000 }), ai: !!c.ai, off: !!c.ai && !ai });
+        const noBudget = c.id === 'A1' && draft && draft.budget === 0;
+        out.push({ id: c.id, cat: cat.name, name: c.name, desc: noBudget ? 'Land on exactly the budget. This draft has none: set one first.' : c.desc(p, {}, { budget: draft ? draft.budget : 2000 }), ai: !!c.ai, off: (!!c.ai && !ai) || noBudget });
       }
     }
     return out;
@@ -477,7 +478,7 @@
     },
     onMode() { render(); },
     info, pickList,
-    roll: () => rolled([R().roll({ ai: hasAI() || TDW.mockAI })]),
+    roll: () => rolled([R().roll({ ai: hasAI() || TDW.mockAI, ctx: { budget: draft ? draft.budget : 2000 } })]),
     combo: () => rolled(R().combo({ ai: hasAI() || TDW.mockAI, ctx: { budget: draft ? draft.budget : 2000 }, level: level() })),
     daily: () => { const d = R().daily(today()); begin([d.id], d.level, { daily: today(), seed: d.seed }); },
     pick: (id) => begin([id], level()),

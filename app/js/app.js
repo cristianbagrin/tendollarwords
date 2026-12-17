@@ -7,7 +7,7 @@
   const { Engine, Editor, UI, Store, Sound, Dialogs, Spell, Sync, Formats, Marks } = TDW;
   const opt = (name) => TDW[name] || null;
 
-  const APP_VERSION = '5.0.1';
+  const APP_VERSION = '5.0.2';
   const SAMPLE_TEXT = [
     'Every word you type costs ten dollars. That sounds harsh, but it is really the fastest way to learn to cut.',
     'Most people write long sentences because they are afraid that short ones will make them look simple to readers.',
@@ -643,7 +643,7 @@
         spine('render');
       }
       const budget = d.budget;
-      if (words > prev && ((prev * 10 <= budget * 0.9 && words * 10 > budget * 0.9) || (prev * 10 <= budget && words * 10 > budget))) Sound.play('bell');
+      if (budget > 0 && words > prev && ((prev * 10 <= budget * 0.9 && words * 10 > budget * 0.9) || (prev * 10 <= budget && words * 10 > budget))) Sound.play('bell');
     } else {
       Editor.render();
       spine('render');
