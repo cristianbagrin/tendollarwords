@@ -1,38 +1,60 @@
-/* Settings: a quiet window. A sidebar of sections; each setting a row in a rounded white group,
-   its control inside the row; a "?" where it needs a word (help.js). One accent: the blue pencil.
-   On a phone it fills the screen: a list of sections, and a tap pushes one in. */
+/* Settings: a quiet window, every section on one page that scrolls (like Chinese Brain's). A list
+   of sections and a search on the left; each setting a row in a rounded white group, its control
+   inside the row; a "?" where it needs a word (help.js). One accent: the blue pencil.
+   On a phone it's a tall sheet from the bottom, the sections a strip of chips under the title. */
 
 dialog.settings {
-  width: min(880px, calc(100vw - 32px)); height: min(680px, calc(100dvh - 48px));
+  width: min(880px, calc(100vw - 48px)); height: min(680px, calc(100dvh - 64px));
   background: var(--canvas); overflow: hidden;
 }
 dialog.settings[open] { display: grid; grid-template-columns: 220px minmax(0, 1fr); }
+dialog.settings:focus-visible { outline: none; }
 .settings svg.st-glyph { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.settings [hidden] { display: none !important; }
 
-/* ---------- The sidebar ---------- */
-.st-side { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 20px 10px; overflow-y: auto; border-right: 1px solid var(--rule); }
-.st-side-head { display: flex; align-items: center; justify-content: space-between; padding: 0 10px; }
-.st-side-head h2 { font: 650 18px/1.2 var(--font-ui); letter-spacing: -.022em; }
-.st-close-list { display: none; }
+/* ---------- The sections, and the search over them ---------- */
+.st-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 20px 10px; overflow-y: auto; border-right: 1px solid var(--rule); }
+.st-side h2 { padding: 0 10px; font: 650 18px/1.2 var(--font-ui); letter-spacing: -.022em; }
+.st-find { position: relative; display: flex; align-items: center; margin: 0 2px 4px; }
+.st-find > .icon { position: absolute; left: 10px; width: 14px; height: 14px; color: var(--ink-3); pointer-events: none; }
+.settings .st-find-input { width: 100%; min-width: 0; height: 34px; padding: 0 30px 0 31px; border: 0; border-radius: var(--r-sm); background: var(--paper); box-shadow: 0 0 0 1px var(--rule); font: 400 13.5px/1 var(--font-ui); color: var(--ink); -webkit-appearance: none; appearance: none; }
+.settings .st-find-input::-webkit-search-cancel-button { display: none; }
+.settings .st-find-input::placeholder { color: var(--ink-3); }
+.settings .st-find-input:focus { outline: none; box-shadow: 0 0 0 1px var(--blue), 0 0 0 3px color-mix(in srgb, var(--blue-mark) 22%, transparent); }
+.st-find-x { position: absolute; right: 4px; display: none; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink-3); }
+.st-find-x .icon { width: 12px; height: 12px; }
+.st-find-x:active { background: var(--press); }
+.st-find.has-query .st-find-x { display: inline-grid; }
 .st-toc { display: flex; flex-direction: column; gap: 2px; }
 .st-toc-item {
-  display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 10px; border: 0; border-radius: 9px;
-  background: transparent; color: var(--ink-2); font: 500 13.5px/1 var(--font-ui); text-align: left;
+  display: flex; align-items: center; gap: 11px; flex: none; height: 36px; padding: 0 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--ink-2); font: 500 13.5px/1 var(--font-ui); text-align: left; white-space: nowrap;
   transition: background-color 120ms ease, color 120ms ease, transform var(--press-t) ease-out;
 }
 .st-toc-item:active { transform: scale(.98); }
 .st-toc-item[aria-current="true"] { background: var(--paper); color: var(--ink); box-shadow: var(--shadow-sm), 0 0 0 1px var(--rule); }
 .st-toc-item[aria-current="true"] .st-glyph { color: var(--blue); }
-.st-chev { display: none; margin-left: auto; color: var(--ink-3); }
-@media (hover: hover) and (pointer: fine) { .st-toc-item:hover:not([aria-current="true"]) { background: var(--hover); color: var(--ink); } }
+@media (hover: hover) and (pointer: fine) {
+  .st-toc-item:hover:not([aria-current="true"]) { background: var(--hover); color: var(--ink); }
+  .st-find-x:hover, .st-reset:hover { background: var(--hover); color: var(--ink); }
+}
 
-/* ---------- The section ---------- */
+/* ---------- The page: every section, one under the other; the × floats top right ---------- */
 .st-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.st-main-head { display: flex; align-items: center; gap: 8px; padding: 20px 16px 14px 32px; }
-.st-main-head h3 { flex: 1; font: 650 24px/1.2 var(--font-ui); letter-spacing: -.024em; outline: none; }
-.st-back { display: none; }
-.st-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 32px 40px; }
-.st-body > :last-child { margin-bottom: 0; }
+.st-head { position: absolute; z-index: 2; top: 14px; right: 14px; }
+.st-now { display: none; }
+.st-close { background: var(--canvas); }
+.st-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 22px 32px 40px; }
+.st-sec + .st-sec { margin-top: 40px; }
+.st-sec > :last-child { margin-bottom: 0; }
+.st-sh { display: flex; align-items: baseline; gap: 10px; margin: 0 4px 12px; padding-right: 44px; }
+.st-sec + .st-sec .st-sh { padding-right: 0; }
+.st-sh h3 { margin: 0; font: 650 22px/1.2 var(--font-ui); letter-spacing: -.022em; }
+.st-reset { height: 26px; padding: 0 8px; margin: -4px 0; border: 0; border-radius: var(--r-xs); background: none; color: var(--ink-3); font: 500 13px/1 var(--font-ui); transition: background-color 120ms ease, transform var(--press-t) ease-out; }
+.st-reset:active { transform: scale(.96); background: var(--press); }
+.st-none { margin: 40px 4px; color: var(--ink-3); font-size: 14px; }
+.is-searching .st-sec + .st-sec { margin-top: 28px; }
+.is-searching .st-caption { display: none; }
 
 /* ---------- Groups and rows ---------- */
 .st-group { margin: 0 0 16px; border-radius: var(--r); background: var(--paper); box-shadow: 0 0 0 1px var(--rule), var(--shadow-sm); }
@@ -63,7 +85,9 @@ dialog.settings[open] { display: grid; grid-template-columns: 220px minmax(0, 1f
 .st-go.is-danger { color: var(--red); }
 .st-go:disabled { opacity: .5; }
 .st-go-label { flex: 1; min-width: 0; }
-.st-go > .keys, .st-go-note { margin-left: auto; }
+.st-go > .keys, .st-go-note, .st-go-end { margin-left: auto; }
+.st-go-end { display: inline-flex; align-items: center; gap: 10px; }
+.st-go-end .st-go-note { margin: 0; }
 .st-go-note { color: var(--ink-3); font: 400 13px/1 var(--font-ui); }
 .st-go[aria-expanded="true"] { background: var(--hover); }
 .st-go:focus-visible { outline-offset: -2px; }
@@ -154,40 +178,28 @@ dialog.settings[open] { display: grid; grid-template-columns: 220px minmax(0, 1f
 .st-feedback { height: 36px; }
 .st-version { margin: 20px 4px 0; color: var(--ink-3); font-size: 12.5px; }
 
-/* ---------- Phone: the whole screen, a list that pushes ---------- */
+/* ---------- Phone: a tall sheet from the bottom (ui.js: drag its grabber down to send it away) ---------- */
 @media (max-width: 640px) {
-  dialog.settings {
-    position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0;
-    border-radius: 0; box-shadow: none;
-  }
-  dialog.settings[open] { display: block; }
-  dialog.settings.is-entering { transform: translateY(24px); }
-  dialog.settings.is-leaving { transform: translateY(16px); }
-  .settings input, .settings select, .settings textarea, .settings .st-fields input { font-size: 16px; }
-
-  .st-side { position: absolute; inset: 0; gap: 18px; padding: calc(var(--safe-t) + 10px) 16px calc(var(--safe-b) + 32px); border: 0; transition: transform var(--spring-t) var(--spring); }
-  .st-side-head { padding: 0 0 0 4px; }
-  .st-side-head h2 { font-size: 30px; letter-spacing: -.026em; }
-  .st-close-list { display: inline-grid; margin-right: -6px; }
-  .st-toc { gap: 0; border-radius: var(--r); background: var(--paper); box-shadow: 0 0 0 1px var(--rule), var(--shadow-sm); overflow: hidden; }
-  .st-toc-item { position: relative; height: 52px; padding: 0 14px 0 16px; gap: 14px; border-radius: 0; color: var(--ink); font-size: 16px; font-weight: 400; }
-  .st-toc-item .st-glyph { color: var(--blue); }
-  .st-toc-item + .st-toc-item::before { content: ""; position: absolute; top: 0; left: 50px; right: 0; border-top: 1px solid var(--rule); }
-  .st-toc-item[aria-current="true"] { background: transparent; box-shadow: none; }
-  .st-toc-item:active { transform: none; background: var(--press); }
-  .st-chev { display: grid; }
-
-  .st-main { position: absolute; inset: 0; background: var(--canvas); transform: translateX(100%); visibility: hidden;
-    transition: transform var(--spring-t) var(--spring), visibility 0s linear var(--spring-t); box-shadow: -1px 0 0 var(--rule); }
-  .settings.is-pushed .st-main { transform: none; visibility: visible; transition: transform var(--spring-t) var(--spring), visibility 0s; }
-  .settings.is-pushed .st-side { transform: translateX(-25%); }
-  .st-main-head { flex-wrap: wrap; gap: 0; padding: calc(var(--safe-t) + 6px) 10px 10px; }
-  .st-back { display: inline-flex; align-items: center; gap: 2px; height: 40px; padding: 0 8px 0 2px; border: 0; background: none; color: var(--blue); font: 400 16px/1 var(--font-ui); }
-  .st-back .icon { width: 20px; height: 20px; }
-  .st-back:active { opacity: .5; }
-  .st-main-head .st-close { margin-left: auto; }
-  .st-main-head h3 { order: 3; flex-basis: 100%; padding: 4px 6px 0; font-size: 30px; letter-spacing: -.026em; }
-  .st-body { padding: 6px 16px calc(var(--safe-b) + 40px); }
+  dialog.settings.as-sheet { width: 100%; height: calc(92dvh - var(--kb, 0px)); max-height: calc(92dvh - var(--kb, 0px)); max-width: none; padding-bottom: 0; }
+  dialog.settings[open] { display: flex; flex-direction: column; }
+  .settings input, .settings select, .settings textarea, .settings .st-fields input, .settings .st-find-input { font-size: 16px; }
+  .st-main { display: contents; }
+  .settings .grabber { order: 0; }
+  .st-head { position: static; order: 1; display: flex; align-items: center; padding: 22px 10px 6px 20px; }
+  .st-now { display: block; flex: 1; margin: 0; font: 650 22px/1.2 var(--font-ui); letter-spacing: -.022em; }
+  .st-side { order: 2; flex: none; gap: 8px; padding: 0 0 10px; border: 0; overflow: visible; box-shadow: 0 1px 0 var(--rule); }
+  .st-side h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .st-find { margin: 0 16px 2px; }
+  .settings .st-find-input { height: 40px; }
+  /* The room above and below the strip is for the chosen chip's shadow and focus ring. */
+  .st-toc { flex-direction: row; gap: 4px; margin: -3px 0; padding: 5px 16px; overflow-x: auto; scrollbar-width: none; }
+  .st-toc::-webkit-scrollbar { display: none; }
+  .st-toc-item { height: 34px; padding: 0 14px; border-radius: 999px; font-size: 14.5px; }
+  .st-toc-item .st-glyph { display: none; }
+  .st-body { order: 3; padding: 18px 16px calc(var(--safe-b) + 32px); }
+  .st-sec + .st-sec { margin-top: 32px; }
+  .st-sh { padding-right: 0; }
+  .st-sh h3 { font-size: 19px; }
 
   .st-row { min-height: 54px; padding: 10px 14px 10px 16px; }
   .st-row + .st-row::before { left: 16px; }
@@ -213,6 +225,5 @@ dialog.settings[open] { display: grid; grid-template-columns: 220px minmax(0, 1f
   .st-caption { font-size: 13.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .st-main, .st-side, .settings.is-pushed .st-main { transition: none; }
-  .settings.is-pushed .st-side { transform: none; }
+  .st-body { scroll-behavior: auto; }
 }
