@@ -569,7 +569,7 @@ html.is-dragging-draft, html.is-dragging-draft * { cursor: grabbing !important; 
 dialog:focus-visible { outline: none; }
 .rn-sheet .rn-card:only-child .rn-card-kind { display: none; }
 
-/* ---------- The bench: what you reach for, under the page ---------- */
+/* ---------- The bench: the review's tools, under the page (only while reviewing) ---------- */
 .bench {
   position: fixed; z-index: 24; left: calc(var(--col-l, 89px) - 9px); bottom: calc(13px + var(--safe-b));
   display: flex; align-items: center; gap: 1px; height: 34px; padding: 0 3px;
@@ -580,30 +580,27 @@ dialog:focus-visible { outline: none; }
 }
 html.is-typing .bench:not(:hover):not(:focus-within) { opacity: .28; }
 html.drafts-moving .bench { transition: left 300ms var(--spring), opacity 400ms ease; }
-.bench-btn, .bench-format {
+.bench-btn, .bench-format, .bench-done {
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 28px; min-width: 30px; padding: 0 7px;
   border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); font: inherit;
   transition: background-color 80ms ease, color 80ms ease, transform var(--press-t) ease-out;
 }
 .bench-btn { width: 30px; padding: 0; }
 .bench [aria-haspopup]:focus-visible { background: var(--hover); color: var(--ink); }
-@media (hover: hover) and (pointer: fine) { .bench-btn:hover, .bench-format:hover { background: var(--hover); color: var(--ink); } }
-.bench-btn:active, .bench-format:active { transform: scale(.94); background: var(--press); }
+@media (hover: hover) and (pointer: fine) { .bench-btn:hover, .bench-format:hover, .bench-done:hover { background: var(--hover); color: var(--ink); } }
+.bench-btn:active, .bench-format:active, .bench-done:active { transform: scale(.94); background: var(--press); }
 .bench-btn.is-on { color: var(--blue); background: var(--blue-wash); }
 /* Its menu open: held down, until a second press (or a pick) lets it go. */
 .bench [aria-expanded="true"] { color: var(--ink); background: var(--press); }
 .bench-format { padding: 0 5px 0 9px; color: var(--ink); font-weight: 600; }
 .bench-format .icon { width: 12px; height: 12px; color: var(--ink-3); }
 .bench-sep { width: 1px; height: 16px; margin: 0 3px; background: var(--rule-2); }
-.bench-x { width: 0; min-width: 0; opacity: 0; overflow: hidden; transition: width 160ms var(--spring), opacity 120ms ease, background-color 80ms ease; }
-.bench-x .icon { width: 12px; height: 12px; }
-.bench-x:focus-visible { width: 26px; opacity: 1; overflow: visible; }
-@media (hover: hover) and (pointer: fine) { .bench:hover .bench-x { width: 26px; opacity: 1; overflow: visible; } }
+.bench-done { padding: 0 10px; color: var(--blue); font-weight: 600; }
+.bench-done:focus-visible { background: var(--hover); }
 @media (max-width: 1079px) {
   .bench { left: 50%; transform: translateX(-50%); bottom: calc(10px + max(var(--safe-b), var(--kb, 0px))); height: 44px; padding: 0 5px; }
-  .bench-btn, .bench-format { height: 38px; min-width: 40px; }
+  .bench-btn, .bench-format, .bench-done { height: 38px; min-width: 40px; }
   .bench-btn { width: 40px; }
-  .bench-x { display: none; }
   html.has-cards .bench, html.is-typing .bench { display: none; }
 }
 @media (prefers-reduced-transparency: reduce) { .bench { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; } }
