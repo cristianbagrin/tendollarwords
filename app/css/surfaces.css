@@ -281,6 +281,11 @@ html.is-dragging-draft, html.is-dragging-draft * { cursor: grabbing !important; 
 .picker-row.is-none { font: 500 13px/1 var(--font-ui); color: var(--ink-2); }
 .picker-row.is-on { color: var(--blue); }
 .picker-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-crumb { color: var(--ink-3); }
+.picker-sub { flex: none; font: 400 12px/1 var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.picker-row .icon { flex: none; width: 14px; height: 14px; }
+.picker-head-row { list-style: none; padding: 12px 10px 4px; font: 500 11.5px/1 var(--font-ui); color: var(--ink-3); letter-spacing: .02em; }
+.picker-row.is-none + .picker-head-row, li:first-child + .picker-head-row { padding-top: 10px; }
 .picker-row:active { background: var(--press); }
 @media (hover: hover) and (pointer: fine) { .picker-row:hover { background: var(--hover); } }
 .picker.as-sheet { height: 70dvh; max-height: 70dvh; padding-top: 16px; }
