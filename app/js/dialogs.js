@@ -1,7 +1,7 @@
-/* The drafts switcher (under the title in the spine) and Settings: a window with a sidebar of
-   sections, each setting a row in a rounded group with its control inside the row, and a "?"
-   (help.js) where a setting needs a word. On a phone it fills the screen: a list of sections,
-   and a tap pushes one in. */
+/* Settings: one window, every section on one page that scrolls, like Chinese Brain's. A list of
+   sections (and a search) on the left; each setting a row in a rounded group with its control
+   inside the row, and a "?" (help.js) where a setting needs a word. On a phone it's a tall sheet
+   from the bottom, the sections a strip of chips. Also the recovery key's dialog. */
 (function () {
   'use strict';
   const TDW = window.TDW = window.TDW || {};
@@ -64,7 +64,7 @@
   const known = (k) => SECTIONS.some((x) => x[0] === k);
 
   /* ---------- Building blocks ---------- */
-  const update = (patch) => app().updateSettings(patch);
+  const update = (patch) => { app().updateSettings(patch); syncResets(); };
   const settings = () => app().state.settings;
   const rid = () => 'st-' + Math.random().toString(36).slice(2, 8);
 
@@ -100,8 +100,12 @@
     const minus = el('button', { type: 'button', class: 'st-step-btn', 'aria-label': 'Less', text: '−' });
     const plus = el('button', { type: 'button', class: 'st-step-btn', 'aria-label': 'More', text: '+' });
     const clamp = (n) => Math.max(o.min, Math.min(o.max, n));
+    let prefixEl = null;
     const show = () => {
-      input.value = o.format ? o.format(value) : String(value);
+      // o.zero: what 0 is called ("None"); the $ goes with it.
+      const none = o.zero && value === 0;
+      input.value = none ? o.zero : o.format ? o.format(value) : String(value);
+      if (prefixEl) prefixEl.hidden = none;
       input.style.width = Math.max(2, input.value.length + 0.5) + 'ch';
       minus.disabled = value <= o.min; plus.disabled = value >= o.max;
     };
@@ -114,8 +118,9 @@
       if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
       else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); (e.key === 'ArrowUp' ? plus : minus).click(); }
     });
+    prefixEl = o.prefix ? el('span', { class: 'st-step-unit', text: o.prefix }) : null;
     show();
-    const box = el('div', { class: 'st-stepper' }, minus, el('label', { class: 'st-step-val', for: id }, o.prefix ? el('span', { class: 'st-step-unit', text: o.prefix }) : null, input, o.unit ? el('span', { class: 'st-step-unit', text: o.unit }) : null), plus);
+    const box = el('div', { class: 'st-stepper' }, minus, el('label', { class: 'st-step-val', for: id }, prefixEl, input, o.unit ? el('span', { class: 'st-step-unit', text: o.unit }) : null), plus);
     box.id = id; // so the row's name labels the field
     return box;
   }
@@ -391,11 +396,11 @@
   function writingSection(s) {
     return [
       group(
-        row('Budget for new drafts', stepper({ label: 'Budget for new drafts', value: s.defaultBudget, min: 10, max: 100000, step: 100, prefix: '$',
+        row('Budget for new drafts', stepper({ label: 'Budget for new drafts', value: Number(s.defaultBudget) || 0, min: 0, max: 100000, step: 100, prefix: '$', zero: 'None',
           format: (n) => n.toLocaleString('en-US'), parse: (t) => Math.round(Number(t) / 10) * 10,
           down: (n) => (n > 100 ? Math.ceil(n / 100) * 100 - 100 : n - 10), up: (n) => (n >= 100 ? Math.floor(n / 100) * 100 + 100 : n + 10),
           onChange: (n) => update({ defaultBudget: n }) }),
-        { help: ['For Basic drafts. LinkedIn starts at $2,000, X at $500, Threads at $800, Substack at $8,000.', 'Each draft keeps its own: click the spend in the top right to change it.'] }),
+        { help: ['For Basic drafts. LinkedIn starts at $2,000, X at $500, Threads at $800, Substack at $8,000.', 'None: new drafts just count what their words cost, with no limit. Press − at $10 to get there.', 'Each draft keeps its own: click the spend in the top right to change it.'] }),
         row('New drafts use', segmented({ label: 'New drafts use', value: TDW.Formats.get(s.defaultFormat).key, options: TDW.Formats.LIST.map((f) => ({ value: f.key, label: f.label })), onChange: (v) => update({ defaultFormat: v }) }), { class: 'has-seg' })),
       group(
         switchRow('No backspace when a draft is tagged “no backspace”', !!s.noBackspace, (on) => update({ noBackspace: on }),
@@ -447,7 +452,7 @@
         row('Review marks', segmented({ label: 'Review marks', value: s.marks === 'highlighter' ? 'highlighter' : 'pencil', options: [{ value: 'pencil', label: 'Pencil' }, { value: 'highlighter', label: 'Highlighter' }], onChange: (v) => update({ marks: v }) }),
           { class: 'has-seg', help: 'Pencil underlines what to fix. Highlighter washes it in a light color for each kind.' })),
       group(
-        switchRow('The bench under the page', s.bench !== false, (on) => update({ bench: on }), 'Format, Review, the Lab, Trim, a challenge and Post, one press away.'),
+        switchRow('The bench under the page', s.bench !== false, (on) => update({ bench: on }), 'While reviewing: the format, the Lab, Trim, a challenge and Post.'),
         switchRow('Effects', s.effects !== false, (on) => update({ effects: on }), 'Cut words burst, Trim reads down the page, a challenge rolls and gets stamped.'))
     ];
   }
@@ -528,14 +533,9 @@
     const open = () => { dismiss(settingsDlg); setTimeout(() => TDW.Desk.toggleSheet(), 130); };
     const combo = TDW.Keys && TDW.Keys.combo ? TDW.Keys.combo('shortcuts') : '';
     if (device.phone) return [group(goRow('Typing shortcuts', open, { end: el('span', { class: 'st-go-note', text: '# - 1. [] > ---' }) }))];
-    const changed = TDW.Keys && TDW.Keys.custom ? Object.keys(TDW.Keys.custom()).length : 0;
-    return [group(
-      goRow('See and change shortcuts', open, { end: combo ? kbd(combo) : null }),
-      changed ? el('div', { class: 'st-row' }, el('div', { class: 'st-lab' }, el('span', { text: changed === 1 ? 'One shortcut changed' : changed + ' shortcuts changed' })),
-        el('div', { class: 'st-ctl' }, el('button', { type: 'button', class: 'btn-outline btn-sm', text: 'Reset all', onclick: () => {
-          const before = TDW.Keys.custom(); TDW.Keys.reset(); update({ keys: TDW.Keys.custom() }); refreshSettings();
-          toast('Shortcuts reset', { label: 'Undo', run: () => { TDW.Keys.load(before); update({ keys: TDW.Keys.custom() }); refreshSettings(); } });
-        } }))) : null)];
+    const changedN = TDW.Keys && TDW.Keys.custom ? Object.keys(TDW.Keys.custom()).length : 0;
+    return [group(goRow('See and change shortcuts', open, { end: el('span', { class: 'st-go-end' },
+      changedN ? el('span', { class: 'st-go-note', text: changedN === 1 ? 'One changed' : changedN + ' changed' }) : null, combo ? kbd(combo) : null) }))];
   }
 
   /* ---------- About ---------- */
@@ -611,7 +611,59 @@
     return svg;
   }
 
-  /* ---------- The window ---------- */
+  /* ---------- The window ----------
+     Every section on one page that scrolls (like Chinese Brain's Settings): the list on the left
+     jumps to a section, and the section in view is the one lit (the line a quarter down the page
+     decides; at the very bottom, the last). Search filters every row as you type. A section whose
+     choices differ from the defaults gets a Reset. On a phone it's a tall sheet from the bottom,
+     the sections a strip of chips under its title. */
+  const LOOK_DEFAULTS = { theme: 'light', pageFont: 'serif', marks: 'pencil' };
+  const RESETS = {
+    writing: ['defaultBudget', 'defaultFormat', 'noBackspace', 'paragraphCost', 'typewriterScroll'],
+    review: ['fixHighlights', 'highlights'],
+    tidy: ['tidy'],
+    look: ['theme', 'pageFont', 'textSize', 'marks', 'bench', 'effects'],
+    sound: ['sound', 'volume', 'effectSounds']
+  };
+  const defaultOf = (k) => (k in LOOK_DEFAULTS ? LOOK_DEFAULTS[k] : Store.DEFAULTS[k]);
+  const currentOf = (s, k) => (k === 'theme' ? app().themeSetting(s) : k === 'pageFont' ? app().fontOf(s) : k === 'marks' ? (s.marks === 'highlighter' ? 'highlighter' : 'pencil') : s[k]);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function changed(k) {
+    if (k === 'shortcuts') return !!(TDW.Keys && TDW.Keys.custom && Object.keys(TDW.Keys.custom()).length);
+    const s = settings();
+    return !!RESETS[k] && RESETS[k].some((key) => !same(currentOf(s, key), defaultOf(key)));
+  }
+  function resetSection(k) {
+    if (k === 'shortcuts') {
+      const before = TDW.Keys.custom(); TDW.Keys.reset(); update({ keys: TDW.Keys.custom() }); refreshSettings(true);
+      toast('Shortcuts reset', { label: 'Undo', run: () => { TDW.Keys.load(before); update({ keys: TDW.Keys.custom() }); refreshSettings(true); } });
+      return;
+    }
+    const s = settings();
+    const before = {}, patch = {};
+    for (const key of RESETS[k]) { before[key] = JSON.parse(JSON.stringify(currentOf(s, key))); patch[key] = JSON.parse(JSON.stringify(defaultOf(key))); }
+    update(patch);
+    refreshSettings(true);
+    const label = SECTIONS.find((x) => x[0] === k)[1];
+    toast(label + ' reset', { label: 'Undo', run: () => { update(before); refreshSettings(true); } });
+  }
+
+  // Reset shows beside a section's name only while one of its choices differs from the default.
+  function resetButton(k) {
+    const label = SECTIONS.find((x) => x[0] === k)[1];
+    return el('button', { type: 'button', class: 'st-reset', text: 'Reset', 'aria-label': 'Reset ' + label, onclick: () => resetSection(k) });
+  }
+  function syncResets() {
+    if (!settingsDlg || !settingsDlg.open) return;
+    for (const head of settingsDlg.querySelectorAll('.st-sec .st-sh')) {
+      const k = head.parentElement.dataset.s;
+      const btn = head.querySelector('.st-reset');
+      const want = changed(k);
+      if (want && !btn) head.append(resetButton(k));
+      else if (!want && btn) btn.remove();
+    }
+  }
+
   function sectionNodes(k) {
     const s = settings();
     if (k === 'account') return [accountSection()];
@@ -630,83 +682,225 @@
     root.querySelectorAll('input, select, textarea').forEach((f) => { if (!f._stWired) { f._stWired = true; f.addEventListener('blur', () => { lastBlur = Date.now(); }); } });
   }
 
-  const pushed = () => settingsDlg.classList.contains('is-pushed');
-  function push(on) {
-    settingsDlg.classList.toggle('is-pushed', on);
-    const main = settingsDlg.querySelector('.st-main');
-    const nav = settingsDlg.querySelector('.st-side');
-    // On a phone the hidden half leaves the tab order and the screen reader.
-    if (main && nav) { main.inert = !on && phoneLayout(); nav.inert = on && phoneLayout(); }
-  }
   const phoneLayout = () => window.matchMedia('(max-width: 640px)').matches;
+  const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const bodyEl = () => settingsDlg.querySelector('.st-body');
+  let query = '';
+  let jumping = 0;
 
-  function drawSettings(focusMain) {
+  function drawSettings() {
+    const find = el('input', { type: 'search', id: 'st-find', class: 'st-find-input', placeholder: 'Search', 'aria-label': 'Search settings', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', value: query });
+    const clear = el('button', { type: 'button', class: 'st-find-x', 'aria-label': 'Clear the search', onclick: () => { setQuery(''); find.focus(); } }, icon('close'));
+    find.addEventListener('input', () => setQuery(find.value));
+    find.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); }
+      else if (e.key === 'Enter' || e.key === 'ArrowDown') {
+        // To the first thing found.
+        const first = settingsDlg.querySelector('.st-body .st-sec:not([hidden]) :is(button, input, select, a, textarea):not([hidden]):not([disabled])');
+        if (first) { e.preventDefault(); first.focus(); }
+      }
+    });
     const nav = el('nav', { class: 'st-side', 'aria-label': 'Settings sections' },
-      el('div', { class: 'st-side-head' }, el('h2', { id: 'settings-title', text: 'Settings' }),
-        el('button', { type: 'button', class: 'btn-icon st-close st-close-list', 'aria-label': 'Close settings', onclick: () => dismiss(settingsDlg) }, icon('close'))),
+      el('h2', { id: 'settings-title', text: 'Settings' }),
+      el('div', { class: 'st-find' + (query ? ' has-query' : ''), role: 'search' }, icon('search'), find, clear),
       el('div', { class: 'st-toc' }, SECTIONS.map(([k, label]) => el('button', {
         type: 'button', class: 'st-toc-item', 'aria-current': String(k === section), dataset: { k },
-        onclick: () => { const was = section; section = k; if (was !== k || !phoneLayout()) drawSettings(true); push(true); }
-      }, glyph(k), el('span', { text: label }), el('span', { class: 'st-chev' }, icon('chevRight'))))));
-    const label = SECTIONS.find((x) => x[0] === section)[1];
-    const main = el('div', { class: 'st-main', role: 'region', 'aria-label': label },
-      el('div', { class: 'st-main-head' },
-        el('button', { type: 'button', class: 'st-back', 'aria-label': 'All settings', onclick: () => { push(false); const b = settingsDlg.querySelector('.st-toc-item[aria-current="true"]'); if (b) b.focus({ preventScroll: true }); } }, icon('chevLeft'), el('span', { text: 'Settings' })),
-        el('h3', { text: label, tabindex: '-1' }),
+        onclick: () => jump(k, true)
+      }, glyph(k), el('span', { text: label })))));
+    const body = el('div', { class: 'st-body' },
+      SECTIONS.map(([k, label]) => el('section', { class: 'st-sec', id: 'set-sec-' + k, dataset: { s: k }, 'aria-labelledby': 'st-h-' + k },
+        el('div', { class: 'st-sh' }, el('h3', { id: 'st-h-' + k, text: label }),
+          changed(k) ? resetButton(k) : null),
+        sectionNodes(k).filter(Boolean))),
+      el('p', { class: 'st-none', hidden: true, text: 'No settings match.' }));
+    body.addEventListener('scroll', spy, { passive: true });
+    const main = el('div', { class: 'st-main' },
+      el('div', { class: 'st-head' }, el('h2', { class: 'st-now', 'aria-hidden': 'true', text: 'Settings' }),
         el('button', { type: 'button', class: 'btn-icon st-close', 'aria-label': 'Close settings', onclick: () => dismiss(settingsDlg) }, icon('close'))),
-      el('div', { class: 'st-body' }, sectionNodes(section).filter(Boolean)));
-    settingsDlg.replaceChildren(nav, main);
+      body);
+    settingsDlg.replaceChildren(el('div', { class: 'grabber', 'aria-hidden': 'true' }), nav, main);
     wireFields(settingsDlg);
-    push(pushed());
-    if (focusMain) main.querySelector('h3').focus({ preventScroll: true });
+    settingsDlg.classList.toggle('is-searching', words(query).length > 0);
+    if (query) filter(false);
+    mark();
   }
 
-  function refreshSettings() {
+  /* ---------- One page: which section is in view, and the jump to one ---------- */
+  function mark() {
+    settingsDlg.querySelectorAll('.st-toc-item').forEach((b) => b.setAttribute('aria-current', String(b.dataset.k === section)));
+    // The phone's strip keeps the current chip in view.
+    const on = settingsDlg.querySelector('.st-toc-item[aria-current="true"]');
+    const toc = on && on.parentElement;
+    if (on && toc.scrollWidth > toc.clientWidth + 1) toc.scrollTo({ left: on.offsetLeft - (toc.clientWidth - on.offsetWidth) / 2, behavior: reduced() ? 'auto' : 'smooth' });
+  }
+  function spy() {
+    if (jumping) return;
+    const b = bodyEl();
+    if (!b) return;
+    const all = [...b.querySelectorAll('.st-sec:not([hidden])')];
+    if (!all.length) return;
+    const line = b.getBoundingClientRect().top + b.clientHeight / 4;
+    let cur = all[0];
+    for (const x of all) if (x.getBoundingClientRect().top <= line) cur = x;
+    // At the very end, the last one: a short last section never reaches the line.
+    if (b.scrollTop > 0 && b.scrollTop + b.clientHeight >= b.scrollHeight - 2) cur = all[all.length - 1];
+    if (cur.dataset.s !== section) { section = cur.dataset.s; mark(); }
+  }
+  function jump(k, smooth) {
+    const b = bodyEl();
+    const target = b && b.querySelector('.st-sec[data-s="' + k + '"]');
+    if (!target) return;
+    section = k;
+    mark();
+    clearTimeout(jumping);
+    const first = b.querySelector('.st-sec:not([hidden])') === target;
+    const y = first ? 0 : Math.round(b.scrollTop + target.getBoundingClientRect().top - b.getBoundingClientRect().top - parseFloat(getComputedStyle(b).paddingTop));
+    if (!smooth || reduced()) { jumping = 0; b.scrollTop = y; return; }
+    // The light stays on the section asked for until the scroll stops.
+    jumping = setTimeout(() => { jumping = 0; }, 700);
+    b.addEventListener('scrollend', () => { clearTimeout(jumping); jumping = 0; }, { once: true });
+    b.scrollTo({ top: y, behavior: 'smooth' });
+  }
+
+  /* ---------- Search: every row whose words (with its section's name) hold all the words typed ---------- */
+  const words = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, '').split(/[^a-z0-9$#]+/).filter(Boolean);
+  const textOf = (n) => [n.textContent || '', ...[...n.querySelectorAll('[aria-label]')].map((x) => x.getAttribute('aria-label'))].join(' ');
+  const hits = (ws, ...texts) => { const have = words(texts.join(' ')); return ws.every((w) => have.some((h) => h.startsWith(w))); };
+  function setQuery(v) {
+    const had = words(query).length > 0;
+    query = v;
+    const f = settingsDlg.querySelector('#st-find');
+    if (f && f.value !== v) f.value = v;
+    // Nothing to look for: everything as it was, drawn afresh, from the top.
+    if (!words(v).length) { if (had) { refreshSettings(true); const b = bodyEl(); if (b) b.scrollTop = 0; spy(); } else filter(false); return; }
+    filter(true);
+  }
+  function filter(toTop) {
+    const b = bodyEl();
+    if (!b) return;
+    const ws = words(query);
+    const on = ws.length > 0;
+    settingsDlg.classList.toggle('is-searching', on);
+    const box = settingsDlg.querySelector('.st-find');
+    if (box) box.classList.toggle('has-query', !!query);
+    let shown = 0;
+    // What a section hides by itself (a row that doesn't apply yet) stays hidden; the search only
+    // hides more, and gives back exactly what it hid.
+    const hide = (n, h) => { if (n._stOwn == null) n._stOwn = n.hidden; n.hidden = n._stOwn || h; };
+    for (const sec of b.querySelectorAll('.st-sec')) {
+      const name = sec.querySelector('.st-sh h3').textContent;
+      let n = 0;
+      let caption = null;
+      for (const kid of sec.children) {
+        if (kid.matches('.st-sh')) continue;
+        if (kid.matches('.st-caption')) { caption = kid; hide(kid, on); continue; }
+        const rows = kid.matches('.st-group:not(.is-pad)') ? [...kid.children].filter((r) => r.matches('.st-row')) : [];
+        let any = false;
+        if (rows.length) {
+          for (const r of rows) {
+            const ok = !on || hits(ws, name, caption ? caption.textContent : '', textOf(r));
+            hide(r, !ok);
+            if (ok && !r.hidden) any = true;
+          }
+        } else any = !on || hits(ws, name, caption ? caption.textContent : '', textOf(kid));
+        hide(kid, !any);
+        if (any && !kid.hidden) { n++; if (caption) hide(caption, false); }
+        caption = null;
+      }
+      sec.hidden = on && !n;
+      const t = settingsDlg.querySelector('.st-toc-item[data-k="' + sec.dataset.s + '"]');
+      if (t) t.hidden = sec.hidden;
+      if (!sec.hidden) shown++;
+    }
+    b.querySelector('.st-none').hidden = !on || shown > 0;
+    if (!toTop) return;
+    b.scrollTop = 0;
+    const first = b.querySelector('.st-sec:not([hidden])');
+    if (first && first.dataset.s !== section) { section = first.dataset.s; mark(); }
+  }
+
+  // Draw again with what changed, where you were. force: a Reset, which changes rows under the pointer.
+  function refreshSettings(force) {
     if (!settingsDlg || !settingsDlg.open) return;
     const active = document.activeElement;
     // Never redraw under a field in use, or a sign-in form that's been typed in or autofilled:
     // the password manager would fill fields that are gone.
-    const typing = active && settingsDlg.contains(active) && active.matches('input, textarea, select');
-    const filled = section === 'account' && [...settingsDlg.querySelectorAll('#set-account input:not([hidden])')].some((f) => f.value && f.id !== 'acct-email');
-    if (typing || filled || Date.now() - lastBlur < 800) { if (accountRefresh) accountRefresh(); return; }
-    const body = settingsDlg.querySelector('.st-body');
-    const top = body ? body.scrollTop : 0;
-    drawSettings(false);
-    const next = settingsDlg.querySelector('.st-body');
+    const typing = active && settingsDlg.contains(active) && active.matches('input, textarea, select') && active.id !== 'st-find';
+    const filled = [...settingsDlg.querySelectorAll('#set-account input:not([hidden])')].some((f) => f.value && f.id !== 'acct-email');
+    if (!force && (typing || filled || Date.now() - lastBlur < 800)) { if (accountRefresh) accountRefresh(); return; }
+    const b = bodyEl();
+    const top = b ? b.scrollTop : 0;
+    const keep = active && settingsDlg.contains(active) ? (active.id || (active.closest('.st-sec') && active.closest('.st-sec').dataset.s)) : null;
+    drawSettings();
+    const next = bodyEl();
     if (next) next.scrollTop = top;
+    if (keep) {
+      const back = settingsDlg.querySelector('#' + CSS.escape(keep)) || settingsDlg.querySelector('.st-sec[data-s="' + keep + '"] .st-sh h3');
+      if (back && back.matches('input, button, select, textarea, a')) back.focus({ preventScroll: true });
+    }
   }
 
   function openSettings(sec) {
     closeDraftsSheet();
     const k = ALIAS[sec] || sec;
+    const was = settingsDlg.open;
     if (known(k)) section = k;
-    settingsDlg.classList.toggle('is-pushed', known(k));
-    drawSettings(false);
+    if (!was) { query = ''; settingsDlg.classList.remove('is-searching'); }
+    // A window on a computer; a sheet from the bottom on a phone.
+    settingsDlg.classList.toggle('no-sheet', !phoneLayout());
+    drawSettings();
     present(settingsDlg, { onDismiss: () => TDW.Editor.focus() });
+    jump(section, false);
     if (k === 'ai') { const f = settingsDlg.querySelector('.st-key'); if (f) f.focus({ preventScroll: true }); }
     else if (k === 'account' && !device.touch) { const f = $('acct-email'); if (f && !f.value) f.focus({ preventScroll: true }); }
-    else if (!phoneLayout() || !pushed()) { const b = settingsDlg.querySelector('.st-toc-item[aria-current="true"]'); if (b) b.focus({ preventScroll: true }); }
+    else if (!device.touch) { const b = settingsDlg.querySelector('.st-toc-item[aria-current="true"]'); if (b) b.focus({ preventScroll: true }); }
+    else settingsDlg.focus({ preventScroll: true });
   }
 
   /* iOS Passwords: its suggestions sit over the page, and a tap on one can arrive at the page as a
-     click on the dialog's backdrop, which closes the window under the form being filled. Settings
-     covers the screen on a phone (no backdrop to hit), and a backdrop click that comes while a
-     field is focused, or just after one lost focus, is swallowed here before ui.js sees it. */
+     click on the dialog's backdrop, which closes the window under the form being filled. A
+     backdrop click that comes while a field is focused, or just after one lost focus, is
+     swallowed here before ui.js sees it. */
   function guardTaps(dlg) {
     dlg.addEventListener('click', (e) => {
       if (e.target !== dlg) return;
       const a = document.activeElement;
-      if ((a && dlg.contains(a) && a.matches('input, select, textarea')) || Date.now() - lastBlur < 800) e.stopImmediatePropagation();
+      if ((a && dlg.contains(a) && a.matches('input, select, textarea') && a.id !== 'st-find') || Date.now() - lastBlur < 800) e.stopImmediatePropagation();
     }, true);
+  }
+
+  // Keys inside the window: ⌘F or / to the search; arrows move between sections in the list.
+  function wireKeys(dlg) {
+    dlg.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      const t = e.target;
+      const field = t.matches && t.matches('input, textarea, select, [contenteditable="true"]');
+      if (((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'f') || (e.key === '/' && !field)) {
+        e.preventDefault();
+        const f = dlg.querySelector('#st-find');
+        if (f) { f.focus(); f.select(); }
+        return;
+      }
+      const item = t.closest && t.closest('.st-toc-item');
+      if (item && /^Arrow(Up|Down|Left|Right)$/.test(e.key)) {
+        e.preventDefault();
+        const all = [...dlg.querySelectorAll('.st-toc-item:not([hidden])')];
+        const i = all.indexOf(item) + (/Up|Left/.test(e.key) ? -1 : 1);
+        const n = all[(i + all.length) % all.length];
+        jump(n.dataset.k, true);
+        n.focus();
+      }
+    });
+    // Escape empties the search before it closes the window.
+    dlg.addEventListener('cancel', (e) => { if (query) { e.preventDefault(); e.stopImmediatePropagation(); setQuery(''); } }, true);
   }
 
   TDW.Dialogs = {
     init() {
       settingsDlg = $('settings-dialog');
-      // Never a bottom sheet: on a phone it fills the screen (settings.css), with no drag to fight a form.
-      settingsDlg.classList.add('no-sheet');
+      settingsDlg.tabIndex = -1;
       guardTaps(settingsDlg);
-      window.matchMedia('(max-width: 640px)').addEventListener('change', () => { if (settingsDlg.open) push(pushed()); });
+      wireKeys(settingsDlg);
       TDW.Drafts.init();
       Account.onChange(() => { if (settingsDlg.open && accountRefresh) accountRefresh(); });
       TDW.Keys.on('newDraft', () => newDraft());
