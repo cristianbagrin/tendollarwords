@@ -27,7 +27,8 @@
   const SORTS = [['edited', 'Edited'], ['created', 'Created'], ['date', 'Date'], ['title', 'Title'], ['spend', 'Spend'], ['order', 'Your order']];
 
   TDW.icons.filter = '<svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3"/></svg>';
-  TDW.icons.gear = '<svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M8 1.8v1.6M8 12.6v1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M1.8 8h1.6M12.6 8h1.6M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>';
+  // A cogwheel (the old one read as a sun, a dark-mode switch).
+  TDW.icons.gear = '<svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>';
 
   let newBtn = null, ideaBtn = null;
   let side = null, scrim = null, listEl = null, findEl = null, findWrap = null, chipsEl = null, pinBtn = null, tabBtns = null, searchBtn = null, viewBtn = null, importEl = null;
@@ -780,9 +781,10 @@
     // The first button makes what the tab lists: a draft, or an idea.
     newBtn = el('button', { type: 'button', class: 'dr-new', onclick: () => (tab === 'ideas' ? capture() : newDraft()) });
     ideaBtn = tool('idea', 'Catch an idea', capture);
-    const foot = el('div', { class: 'dr-foot' }, newBtn, ideaBtn,
-      searchBtn, viewBtn,
-      tool('gear', 'Settings', () => { closeIfOver(); TDW.Dialogs.openSettings(); }));
+    // Left to right (Chris, 2026-12-17): Settings, Filter, Search, Idea, then New draft.
+    const foot = el('div', { class: 'dr-foot' },
+      tool('gear', 'Settings', () => { closeIfOver(); TDW.Dialogs.openSettings(); }),
+      viewBtn, searchBtn, ideaBtn, newBtn);
     side.append(el('div', { class: 'dr' },
       el('div', { class: 'dr-head' }, tabs, pinBtn),
       findWrap, chipsEl, listEl, importEl, foot));

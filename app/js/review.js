@@ -693,7 +693,7 @@
   const action = (label, onclick, ic) => el('button', { type: 'button', class: 'rn-act', onclick }, ic ? icon(ic) : null, el('span', { text: label }));
 
   function needKey() {
-    return action('Add a Gemini key for AI help', () => { done(); app().openSettings('ai'); }, 'sliders');
+    return action('Add a Gemini key for AI help', () => { done(); app().openSettings('ai'); }, 'gear');
   }
 
   function stopAI() { if (aiCtrl) { aiCtrl.abort(); aiCtrl = null; } }
