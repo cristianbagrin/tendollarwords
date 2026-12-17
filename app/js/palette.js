@@ -70,7 +70,7 @@
       { group: 'Share', label: 'Post to X', icon: 'x', run: () => TDW.Desk.postTo('x'), words: 'twitter publish tweet thread' },
       { group: 'Share', label: 'Post to Threads', icon: 'at', run: () => TDW.Desk.postTo('threads'), words: 'meta instagram publish thread' },
       { group: 'Share', label: 'Post to LinkedIn', icon: 'linkedin', run: () => TDW.Desk.postTo('linkedin'), words: 'publish share' },
-      { group: 'App', label: 'Settings', icon: 'sliders', keys: K('settings'), run: () => TDW.Dialogs.openSettings(), words: 'preferences account notion gemini sound font' },
+      { group: 'App', label: 'Settings', icon: 'gear', keys: K('settings'), run: () => TDW.Dialogs.openSettings(), words: 'preferences account notion gemini sound font' },
       { group: 'App', label: 'Review marks', icon: 'marker', state: st.settings.marks === 'highlighter' ? 'Highlighter' : 'Pencil', run: () => app().updateSettings({ marks: st.settings.marks === 'highlighter' ? 'pencil' : 'highlighter' }), words: 'highlight underline color hemingway' },
       { group: 'App', label: 'Theme', icon: 'contrast', note: { auto: 'System', light: 'Light', dark: 'Dark' }[app().themeSetting(st.settings)], page: 'theme', words: 'dark light night appearance' },
       { group: 'App', label: st.settings.bench === false ? 'Show the bench' : 'Hide the bench', icon: 'sidebar', run: () => app().updateSettings({ bench: st.settings.bench === false }), words: 'dock toolbar bottom format lab trim' },
