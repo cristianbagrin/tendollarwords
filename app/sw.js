@@ -1,10 +1,9 @@
-/* Service worker: precache the app, network-first for app files, cache-first for Google Fonts.
+/* Service worker: precache the app, network-first for app files, cache-first for the fonts (/fonts/, they never change).
    The account API (/api/) always goes to the network.
    Pages ask for files with ?v=…; the precache stores them without it, so offline lookups ignore the query.
    The app's page is /dashboard (the Worker serves app/index.html there); / is the website. */
 const VERSION = 'tdw-5.0.0';
 const FONT_CACHE = 'tdw-fonts';
-const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const PRECACHE = [
   '/dashboard', 'manifest.webmanifest', 'css/base.css', 'css/page.css', 'css/margin.css', 'css/surfaces.css', 'css/settings.css',
   'js/marks.js', 'js/alts.js', 'js/menu.js', 'js/overflow.js', 'js/lab.js', 'js/challenges.js', 'js/challenge-ui.js', 'js/desk.js', 'js/blocks.js', 'js/notes.js', 'js/bubble.js',
@@ -31,7 +30,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.hostname === 'generativelanguage.googleapis.com') return;
 
-  if (FONT_HOSTS.includes(url.hostname)) {
+  if (url.origin === self.location.origin && url.pathname.startsWith('/fonts/')) {
     event.respondWith(caches.open(FONT_CACHE).then((cache) => cache.match(req).then((hit) => hit || fetch(req).then((res) => {
       if (res.ok || res.type === 'opaque') cache.put(req, res.clone());
       return res;
