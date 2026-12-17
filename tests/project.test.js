@@ -163,3 +163,28 @@ test("a part's own headings sit under its name in the manuscript", () => {
   const md = P.manuscript(b, [{ d: ch[0], depth: 0 }, { d: ch[1], depth: 0 }], (d) => d.text);
   eq(md, ['# Book', '## Chapter 1', '### Five in the morning', 'The alarm goes off.', '## Chapter 2', 'It rains.', '### Later', 'It stops.'].join('\n\n') + '\n');
 });
+
+test('the project picker lists projects, then drafts, newest first; parts only when searching', () => {
+  const { Store, P, b, ch } = book();
+  const old = Store.create({ title: 'Old essays' });
+  const oldPart = Store.create({ parentId: old.id, title: 'An essay' });
+  const a = Store.create({ title: 'Loose A' });
+  const z = Store.create({ title: 'Loose Z' });
+  const at = (d, t) => { d.updatedAt = t; Store.saveDraft(d); };
+  at(b, 100); ch.forEach((c, i) => at(c, 50 + i)); at(old, 10); at(oldPart, 20); at(a, 30); at(z, 300);
+  const h = (exclude) => ({ all: Store.listDrafts(), childrenOf: (id) => Store.children(id), ancestorsOf: (id) => Store.ancestors(id), exclude });
+  const names = (rows) => rows.map((r) => r.head ? '[' + r.head + ']' : P.nameOf(r.d) + (r.parts ? ' (' + r.parts + ')' : '') + (r.crumb ? ' in ' + r.crumb : ''));
+  eq(names(P.pickRows(h(new Set()), '')), ['[Projects]', 'Book (5)', 'Old essays (1)', '[Other drafts]', 'Loose Z', 'Loose A']);
+  // A chapter written today lifts its book above a draft edited after the book itself.
+  at(ch[2], 400);
+  eq(names(P.pickRows(h(new Set()), '')).slice(0, 3), ['[Projects]', 'Book (5)', 'Old essays (1)']);
+  eq(names(P.pickRows(h(new Set()), '')).slice(3), ['[Other drafts]', 'Loose Z', 'Loose A']);
+  at(z, 500);
+  // Moving a chapter: it and nothing under it is offered; search finds parts with their book.
+  const ex = new Set([ch[0].id]);
+  eq(names(P.pickRows(h(ex), 'chapter')), ['Chapter 3 in Book', 'Chapter 5 in Book', 'Chapter 4 in Book', 'Chapter 2 in Book']);
+  eq(names(P.pickRows(h(ex), 'book 4')), ['Chapter 4 in Book']);
+  // The book, being moved, can't go in itself or its chapters; with no projects left, one plain list.
+  const ex2 = new Set([b.id].concat(ch.map((c) => c.id), [old.id, oldPart.id]));
+  eq(names(P.pickRows(h(ex2), '')), ['[Drafts]', 'Loose Z', 'Loose A']);
+});

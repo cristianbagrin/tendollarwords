@@ -59,6 +59,43 @@
     return all.filter((d) => d.id !== id && !ancestorsOf(d.id).some((a) => a.id === id));
   }
 
+  /* What the project picker (Part of…, Move to…, Add to a project) lists, newest first.
+     "Recent" is the last edit anywhere in it: a project counts its parts' edits too, so the book
+     you wrote a chapter of yesterday is on top. Projects (drafts with parts) come first, then
+     every other draft (picking one makes it a project). Parts stay out of the way unless you
+     search: then any draft that matches shows, with the projects it sits in.
+     h: { all: live drafts, childrenOf(id), ancestorsOf(id) → [parent … top], exclude: Set }.
+     Returns [{ head: 'Projects' | 'Drafts' } | { d, parts, crumb }]. */
+  function pickRows(h, q) {
+    const ex = h.exclude || new Set();
+    const memo = new Map();
+    const latest = (d) => {
+      if (memo.has(d.id)) return memo.get(d.id);
+      memo.set(d.id, d.updatedAt || 0);
+      let t = d.updatedAt || 0;
+      for (const c of h.childrenOf(d.id)) t = Math.max(t, latest(c));
+      memo.set(d.id, t);
+      return t;
+    };
+    const newest = (a, b) => latest(b) - latest(a) || (b.createdAt || 0) - (a.createdAt || 0);
+    const words = String(q || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const row = (d, crumb) => ({ d, parts: h.childrenOf(d.id).filter((c) => !ex.has(c.id)).length, crumb: crumb || '' });
+    if (words.length) {
+      return h.all.filter((d) => !ex.has(d.id))
+        .map((d) => ({ d, crumb: h.ancestorsOf(d.id).slice().reverse().map(nameOf).join(' › ') }))
+        .filter((x) => { const hay = (nameOf(x.d) + ' ' + x.crumb).toLowerCase(); return words.every((w) => hay.includes(w)); })
+        .sort((a, b) => newest(a.d, b.d))
+        .map((x) => row(x.d, x.crumb));
+    }
+    const top = h.childrenOf(null).filter((d) => !ex.has(d.id)).sort(newest);
+    const projects = top.filter((d) => h.childrenOf(d.id).length);
+    const loose = top.filter((d) => !h.childrenOf(d.id).length);
+    const out = [];
+    if (projects.length) out.push({ head: 'Projects' }, ...projects.map((d) => row(d)));
+    if (loose.length) out.push({ head: projects.length ? 'Other drafts' : 'Drafts' }, ...loose.map((d) => row(d)));
+    return out;
+  }
+
   // A draft's text as paragraphs of Markdown: one line per paragraph becomes a blank line between.
   const toParagraphs = (md) => String(md || '').replace(/\s+$/, '').split('\n').filter((l, i, a) => l.trim() || (i > 0 && a[i - 1].trim())).join('\n\n').replace(/\n{3,}/g, '\n\n');
 
@@ -329,7 +366,7 @@
 
   TDW.Project = {
     // Pure (tests)
-    nameOf, wordsOf, cleanText, tree, dropAt, moveTargets, manuscript, toParagraphs, parseIdea, ideaMatches,
+    nameOf, wordsOf, cleanText, tree, dropAt, moveTargets, pickRows, manuscript, toParagraphs, parseIdea, ideaMatches,
     passes, groups, compareBy, monthKey, STATUS_LABEL, STATUS_ORDER,
     // The app hands it the open draft like any module.
     init, load: renderParts, reload: renderParts, onText: drawTotal,

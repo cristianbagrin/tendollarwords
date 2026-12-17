@@ -469,22 +469,37 @@
     const choose = (d) => { chosen = true; dismiss(picker); done(d); };
     const excluded = o.exclude ? new Set([o.exclude].concat(Store.descendants(o.exclude).map((x) => x.id))) : new Set();
     const draw = () => {
-      const q = input.value.trim().toLowerCase();
+      const q = input.value.trim();
       const rows = [];
-      if (o.none && !q) rows.push(el('li', null, el('button', { type: 'button', class: 'picker-row is-none' + (o.current == null ? ' is-on' : ''), onclick: () => choose(null) }, el('span', { text: o.none }))));
-      const tree = P().tree((id) => Store.children(id), { has: () => true });
-      for (const r of tree) {
-        if (excluded.has(r.d.id)) continue;
-        const name = P().nameOf(r.d);
-        if (q && !name.toLowerCase().includes(q)) continue;
-        rows.push(el('li', null, el('button', { type: 'button', class: 'picker-row' + (o.current === r.d.id ? ' is-on' : ''), style: '--depth:' + (q ? 0 : r.depth), onclick: () => choose(r.d) },
-          el('span', { class: 'picker-name', text: name }), o.current === r.d.id ? icon('check') : null)));
+      if (o.none && !q) rows.push(el('li', null, el('button', { type: 'button', class: 'picker-row is-none' + (o.current == null ? ' is-on' : ''), onclick: () => choose(null) }, el('span', { class: 'picker-name', text: o.none }), o.current == null ? icon('check') : null)));
+      const found = P().pickRows({ all: Store.listDrafts(), childrenOf: (id) => Store.children(id), ancestorsOf: (id) => Store.ancestors(id), exclude: excluded }, q);
+      for (const r of found) {
+        if (r.head) { rows.push(el('li', { class: 'picker-head-row', role: 'presentation', text: r.head })); continue; }
+        const on = o.current === r.d.id;
+        rows.push(el('li', null, el('button', { type: 'button', class: 'picker-row' + (on ? ' is-on' : ''), 'aria-current': on ? 'true' : null, onclick: () => choose(r.d) },
+          el('span', { class: 'picker-name' }, r.crumb ? el('span', { class: 'picker-crumb', text: r.crumb + ' › ' }) : null, P().nameOf(r.d)),
+          r.parts ? el('span', { class: 'picker-sub', text: r.parts + (r.parts === 1 ? ' part' : ' parts') }) : null,
+          on ? icon('check') : null)));
       }
-      if (!rows.length) rows.push(el('li', { class: 'dr-empty', text: 'No draft matches.' }));
+      if (!found.length) rows.push(el('li', { class: 'dr-empty', text: q ? 'No draft matches.' : 'No other drafts yet.' }));
       list.replaceChildren(...rows);
     };
     input.addEventListener('input', draw);
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const f = list.querySelector('.picker-row:not(.is-none)'); if (f) f.click(); } });
+    // Enter takes the first match; the arrows walk the list (and back up to the field).
+    const rowsNow = () => [...list.querySelectorAll('.picker-row')];
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); const f = list.querySelector('.picker-row:not(.is-none)') || (input.value.trim() ? null : list.querySelector('.picker-row')); if (f) f.click(); }
+      if (e.key === 'ArrowDown') { const r = rowsNow(); if (r.length) { e.preventDefault(); r[0].focus(); } }
+    });
+    list.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const r = rowsNow();
+      const i = r.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      if (e.key === 'ArrowUp' && i === 0) input.focus();
+      else (r[Math.max(0, Math.min(r.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]).focus();
+    });
     picker.replaceChildren(el('div', { class: 'grabber', 'aria-hidden': 'true' }), el('div', { class: 'picker-head' }, icon('search'), input), list);
     draw();
     present(picker, { anchor: TDW.UI.isNarrow() ? null : anchor, align: 'end', onDismiss: () => { if (!chosen && o.onCancel) o.onCancel(); } });
