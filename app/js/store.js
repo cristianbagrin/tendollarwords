@@ -180,7 +180,7 @@
       text: str(d.text, ''),
       title: str(d.title, ''),
       format: d.format === 'email' || d.format === 'instagram' ? 'basic' : str(d.format, 'basic'), // retired formats
-      budget: validBudget(d.budget) || DEFAULTS.defaultBudget,
+      budget: d.budget === 0 ? 0 : validBudget(d.budget) || DEFAULTS.defaultBudget, // 0: no budget
       createdAt,
       updatedAt: Number(d.updatedAt) || now,
       textAt: Number(d.textAt) || 0, // when this text was written, in any tab; 0 = unknown
@@ -492,7 +492,7 @@
     const order = Number.isFinite(o.order) ? o.order : parentId || o.index != null ? orderAt(children(parentId), o.index) : createdAt;
     const draft = normalize({
       id: newId(), kind, text: o.text || '', title: o.title || '', format: o.format || 'basic',
-      budget: o.budget || getSettings().defaultBudget, notionId: o.notionId || null,
+      budget: o.budget === 0 ? 0 : o.budget || getSettings().defaultBudget, notionId: o.notionId || null,
       intent: o.intent || '', nb: typeof o.nb === 'boolean' ? o.nb : null,
       parentId, order, status: o.status || (kind === 'idea' ? 'idea' : 'drafting'),
       date: validDate(o.date) ? o.date : today(), tags: o.tags, archived: !!o.archived, overflow: o.overflow || '',
@@ -571,6 +571,7 @@
     s.keys = obj.keys && typeof obj.keys === 'object' && !Array.isArray(obj.keys) ? Object.assign({}, obj.keys) : {};
     s.dictionary = Array.isArray(obj.dictionary) ? obj.dictionary.filter((w) => typeof w === 'string' && w) : [];
     if (TDW.Formats && TDW.Formats.get(s.defaultFormat).key !== s.defaultFormat) s.defaultFormat = 'basic';
+    if (s.defaultBudget !== 0) s.defaultBudget = validBudget(s.defaultBudget) || DEFAULTS.defaultBudget; // 0: no budget
     return s;
   }
 

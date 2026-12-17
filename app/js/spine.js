@@ -59,16 +59,17 @@
 
     const tl = tally();
     const spend = $('spine-spend');
-    const over = tl.spent > tl.budget;
-    const warn = !over && tl.budget > 0 && tl.spent >= tl.budget * 0.9;
+    const none = !tl.budget; // no budget: just what the words cost
+    const over = !none && tl.spent > tl.budget;
+    const warn = !over && !none && tl.spent >= tl.budget * 0.9;
     spend.classList.toggle('is-over', over);
     spend.classList.toggle('is-warn', warn);
-    spend.querySelector('.spend-of').textContent = ' of ' + money(tl.budget);
+    spend.querySelector('.spend-of').textContent = none ? '' : ' of ' + money(tl.budget);
     let ov = spend.querySelector('.spend-over');
     if (!ov) { ov = el('span', { class: 'spend-over' }); spend.querySelector('.spend-of').after(ov); }
     ov.hidden = !over;
     ov.textContent = over ? money(tl.spent - tl.budget) + ' over' : '';
-    spend.setAttribute('aria-label', 'Spent ' + money(tl.spent) + (over ? ', over the ' : ' of a ') + money(tl.budget) + ' budget. ' + countLine(tl) + '.');
+    spend.setAttribute('aria-label', 'Spent ' + money(tl.spent) + (none ? ', no budget. ' : (over ? ', over the ' : ' of a ') + money(tl.budget) + ' budget. ') + countLine(tl) + '.');
     if (shown === null || UI.reducedMotion()) { shown = tl.spent; drawAmount(shown); }
     else if (shown !== tl.spent) {
       if (tween) tween.stop();
@@ -121,10 +122,11 @@
   function drawTally() {
     const dlg = $('tally');
     const tl = tally();
-    const over = tl.spent > tl.budget;
+    const none = !tl.budget;
+    const over = !none && tl.spent > tl.budget;
     const pct = tl.budget ? Math.min(1, tl.spent / tl.budget) : 0;
     const lens = app().state.mode === 'edit';
-    const custom = el('input', { type: 'number', min: '10', step: '10', inputmode: 'numeric', 'aria-label': 'Budget in dollars', value: String(tl.budget) });
+    const custom = el('input', { type: 'number', min: '10', step: '10', inputmode: 'numeric', 'aria-label': 'Budget in dollars', value: none ? '' : String(tl.budget), placeholder: none ? 'Amount' : null });
     const form = el('form', { class: 'tally-custom' }, el('span', { class: 'money-input' }, el('span', { text: '$' }), custom),
       el('button', { type: 'submit', class: 'btn-outline btn-sm', text: 'Set' }));
     form.noValidate = true;
@@ -138,16 +140,19 @@
     const grade = tl.grade == null ? '—' : tl.grade + ' ' + ({ Good: 'easy', OK: 'fair', Hard: 'hard' }[Engine.gradeLabel(tl.grade)] || '');
     dlg.replaceChildren(
       el('div', { class: 'tally-head' },
-        el('div', { class: 'tally-amt' + (over ? ' is-over' : tl.budget > 0 && tl.spent >= tl.budget * 0.9 ? ' is-warn' : '') }, el('span', { class: 'tally-spent', text: money(tl.spent) }),
-          el('span', { class: 'tally-of', text: over ? money(tl.spent - tl.budget) + ' over the ' + money(tl.budget) + ' budget' : 'of ' + money(tl.budget) + ', ' + money(tl.budget - tl.spent) + ' left' })),
-        el('div', { class: 'tally-meter', 'aria-hidden': 'true' }, el('span', { style: 'width:' + (pct * 100).toFixed(1) + '%' }))),
+        el('div', { class: 'tally-amt' + (over ? ' is-over' : !none && tl.spent >= tl.budget * 0.9 ? ' is-warn' : '') }, el('span', { class: 'tally-spent', text: money(tl.spent) }),
+          el('span', { class: 'tally-of', text: none ? 'spent, no budget' : over ? money(tl.spent - tl.budget) + ' over the ' + money(tl.budget) + ' budget' : 'of ' + money(tl.budget) + ', ' + money(tl.budget - tl.spent) + ' left' })),
+        none ? null : el('div', { class: 'tally-meter', 'aria-hidden': 'true' }, el('span', { style: 'width:' + (pct * 100).toFixed(1) + '%' }))),
       el('dl', { class: 'tally-stats' }, stat('Words', tl.words.toLocaleString()), stat('Characters', tl.chars.toLocaleString()), stat('Reading', tl.read), stat('Grade', grade)),
       el('div', { class: 'tally-budget' },
         el('div', { class: 'tally-label', text: 'Budget for this draft' }),
-        el('div', { class: 'presets', role: 'group', 'aria-label': 'Budgets' }, PRESETS.map((v) => el('button', {
+        el('div', { class: 'presets', role: 'group', 'aria-label': 'Budgets' }, [el('button', {
+          type: 'button', class: 'preset' + (none ? ' is-on' : ''), 'aria-pressed': String(none), text: 'None',
+          'aria-label': 'No budget: just count what the words cost', onclick: () => app().setBudget(0, true)
+        })].concat(PRESETS.map((v) => el('button', {
           type: 'button', class: 'preset' + (v === tl.budget ? ' is-on' : ''), 'aria-pressed': String(v === tl.budget), text: money(v),
           'aria-label': money(v) + ', ' + (v / 10) + ' words, ' + PRESET_NOTE[v], onclick: () => app().setBudget(v, true)
-        }))),
+        })))),
         form),
       el('button', { type: 'button', class: 'tally-review', onclick: () => { UI.dismiss(dlg); app().toggleLens(); } },
         icon('pencil'), el('span', { text: lens ? 'Stop reviewing' : 'Review this draft' }), TDW.Keys.combo('review') ? UI.kbd(TDW.Keys.combo('review')) : null));

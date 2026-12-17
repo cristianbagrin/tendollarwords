@@ -270,3 +270,10 @@ test('F2 difficulty tunes the numbers', () => {
   assert.equal(p('B1', 'nonsense').max, 12, 'unknown levels are medium');
   assert.equal(C.startItem('A2', 'hard', '', {}).level, null, 'challenges without levels have none');
 });
+
+test('with no budget, Exact change is never rolled and Inflation starts with room', () => {
+  for (let i = 0; i < 300; i++) assert.notEqual(C.roll({ ctx: { budget: 0 }, rand: C.seeded(i) }), 'A1');
+  for (let i = 0; i < 100; i++) assert.ok(!C.combo({ ctx: { budget: 0 }, rand: C.seeded(i) }).includes('A1'));
+  const it = C.startItem('A6', 'medium', 'one two three', { budget: 0 }, C.seeded(1));
+  assert.ok(it.data.startBudget > 30 * 10, 'room past what is written');
+});

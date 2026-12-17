@@ -155,3 +155,15 @@ test('tombstones that never synced go after 30 days', () => {
   eq(Store.deleted().map((d) => d.id).sort(), ['b', 'c']);
   assert.ok(!m.has('tdw.draft.a'));
 });
+
+test('a draft can have no budget (0), and so can new drafts by default', () => {
+  const { Store, m } = browser({ 'tdw.draft.a': JSON.stringify({ id: 'a', text: 'One', budget: 0 }), 'tdw.draft.b': JSON.stringify({ id: 'b', text: 'Two' }) });
+  assert.equal(Store.getDraft('a').budget, 0, 'no budget stays no budget');
+  assert.equal(Store.getDraft('b').budget, 2000, 'a missing budget is the default');
+  assert.equal(Store.newDraft({ text: 'x', budget: 0 }).budget, 0);
+  m.set('tdw.settings', JSON.stringify({ defaultBudget: 0 }));
+  assert.equal(Store.getSettings().defaultBudget, 0);
+  assert.equal(Store.newDraft({ text: 'y' }).budget, 0, 'the default budget can be none');
+  m.set('tdw.settings', JSON.stringify({ defaultBudget: 'lots' }));
+  assert.equal(Store.getSettings().defaultBudget, 2000, 'nonsense falls back to the default');
+});
