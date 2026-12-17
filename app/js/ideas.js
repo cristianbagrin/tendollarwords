@@ -1,4 +1,4 @@
-/* Ideas: catch one from anywhere (the bench's bulb, ⌘⇧I, the palette, /dashboard?idea=…, the
+/* Ideas: catch one from anywhere (the sidebar's bulb, ⌘⇧I, the palette, /dashboard?idea=…, the
    phone's share sheet), find it again in the sidebar's Ideas, and use it: as a new draft, as a
    part of a project, or dropped into the open draft. Return in the capture sheet saves the idea
    and keeps the sheet open for the next one; #tags at the end become tags. */

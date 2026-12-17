@@ -1,8 +1,8 @@
-/* The bench: a quiet row under the page with what you reach for while a draft is open. Where it
-   is going (the format), Review, the Lab's checks, Trim, a challenge, and posting it. Icons
-   only. Every one works like a switch: pressed again, it puts away what it opened (its menu, the
-   review, a Lab check, Trim). It steps back while you type, and Settings → Look (or its own ×)
-   puts it away. */
+/* The bench: a quiet row under the page while you review a draft (⌘E), never while you write.
+   Where the draft is going (the format), the Lab's checks, Trim, a challenge, posting it, and
+   Done, which ends the review. Icons only. Every one works like a switch: pressed again, it puts
+   away what it opened (its menu, a Lab check, Trim). It steps back while you type, and
+   Settings → Look puts it away. */
 (function () {
   'use strict';
   const TDW = window.TDW = window.TDW || {};
@@ -10,7 +10,7 @@
   const { el, icon } = UI;
   const app = () => TDW.App;
 
-  let bar = null, fmtBtn = null, reviewBtn = null, diceBtn = null, labBtn = null, trimBtn = null;
+  let bar = null, fmtBtn = null, diceBtn = null, labBtn = null, trimBtn = null;
 
   function tool(ic, name, run) {
     const b = el('button', { type: 'button', class: 'bench-btn', 'aria-label': name, 'aria-haspopup': run.menu ? 'menu' : null }, icon(ic));
@@ -77,37 +77,31 @@
     ], (it) => { if (it.value === 'save') D.save(); else D.postTo(it.value); }, null, null, up);
   });
 
-  function hide() {
-    app().updateSettings({ bench: false });
-    UI.toast('Bench hidden', { label: 'Undo', run: () => app().updateSettings({ bench: true }) });
-  }
-
   function build() {
     fmtBtn = el('button', { type: 'button', class: 'bench-format', 'aria-haspopup': 'menu' }, el('span'), icon('chevUp'));
     fmtBtn.addEventListener('mousedown', (e) => e.preventDefault());
     fmtBtn.addEventListener('click', () => formatMenu(fmtBtn));
-    reviewBtn = tool('pencil', 'Review', () => app().toggleLens());
     labBtn = tool('flask', 'The Lab', labMenu);
     trimBtn = tool('scissors', 'Trim', trimMenu);
     diceBtn = tool('dice', 'Challenge', challengeMenu);
-    const x = el('button', { type: 'button', class: 'bench-btn bench-x', 'aria-label': 'Hide the bench' }, icon('close'));
-    x.addEventListener('mousedown', (e) => e.preventDefault());
-    x.addEventListener('click', hide);
-    bar = el('div', { id: 'bench', class: 'bench', role: 'toolbar', 'aria-label': 'Bench' },
+    // Done: back to writing. The way out of the review sits where the review's tools are.
+    const done = el('button', { type: 'button', class: 'bench-done', 'aria-label': 'Done reviewing' }, el('span', { text: 'Done' }));
+    done.addEventListener('mousedown', (e) => e.preventDefault());
+    done.addEventListener('click', () => app().setMode('write'));
+    bar = el('div', { id: 'bench', class: 'bench', role: 'toolbar', 'aria-label': 'Review tools' },
       fmtBtn, el('span', { class: 'bench-sep', 'aria-hidden': 'true' }),
-      reviewBtn, labBtn, trimBtn, diceBtn, tool('send', 'Post', postMenu),
-      el('span', { class: 'bench-sep', 'aria-hidden': 'true' }), tool('idea', 'Catch an idea', () => TDW.Ideas.capture()), x);
+      labBtn, trimBtn, diceBtn, tool('send', 'Post', postMenu),
+      el('span', { class: 'bench-sep', 'aria-hidden': 'true' }), done);
     document.body.append(bar);
   }
 
   function render() {
     if (!bar) return;
     const st = app().state;
-    bar.hidden = st.settings.bench === false || !st.draft;
+    // Only while reviewing: the writing view is the page and nothing else.
+    bar.hidden = st.settings.bench === false || !st.draft || st.mode !== 'edit';
     if (bar.hidden) return;
     fmtBtn.firstChild.textContent = Formats.get(st.draft.format).label;
-    reviewBtn.classList.toggle('is-on', st.mode === 'edit');
-    reviewBtn.setAttribute('aria-pressed', String(st.mode === 'edit'));
     const lab = labKind();
     labBtn.classList.toggle('is-on', !!lab && lab !== 'trim');
     trimBtn.classList.toggle('is-on', lab === 'trim');

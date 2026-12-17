@@ -10,9 +10,9 @@ Plain HTML, CSS and JavaScript, no build step, on one Cloudflare Worker with a D
 
 - **Drafts** have a status (Idea, Drafting, Editing, Done), a date, tags, a format (Basic, LinkedIn, X, Threads, Substack) and a budget. A new draft opens a small sheet of them; nothing in it is required.
 - **Projects.** Any draft can hold other drafts, in order: a book and its chapters. Its page lists its parts and the whole cost; ⋯ → Read as one shows, copies or saves the lot as one Markdown manuscript. Drag rows in the sidebar to reorder them or move them into a project, or use ⋯ → Move to….
-- **Ideas.** ⌘⇧I, the bulb (on the bench, in the sidebar), the palette, `/dashboard?idea=…` (for an iOS Shortcut) or the phone's share sheet (the manifest's share target). `#tags` at the end become tags. An idea turns into a draft, a part of a project, or a paragraph in the open draft.
+- **Ideas.** ⌘⇧I, the bulb in the sidebar, the palette, `/dashboard?idea=…` (for an iOS Shortcut) or the phone's share sheet (the manifest's share target). `#tags` at the end become tags. An idea turns into a draft, a part of a project, or a paragraph in the open draft.
 - **Tidy** fixes low-risk mistakes as you leave a word: typos with one right answer, doubled words, "i", sentence capitals, spaces, a/an, doubled punctuation. Never in code, links, names or dictionary words. ⌘Z takes a fix back. Settings → Tidy turns it off; palette → Tidy with AI fixes grammar on request and shows each change.
-- **Review** (⌘E), **the Lab and Trim** (⌃⇧L), **alternatives**, **ghosts**, **Overflow**, **notes**, **colors**, **writing challenges**, **no backspace**: in the palette, the right-click menu and the bench under the page.
+- **Review** (⌘E), **the Lab and Trim** (⌃⇧L), **alternatives**, **ghosts**, **Overflow**, **notes**, **colors**, **writing challenges**, **no backspace**: in the palette, the right-click menu and, while reviewing, the bench under the page.
 - **AI** is optional: your own Google Gemini key (Settings → AI, free at https://aistudio.google.com/apikey). Model on Automatic uses the newest Flash model and falls back when Google is busy. Only what you ask about is sent.
 
 ## Where drafts live
@@ -30,7 +30,7 @@ Signed in (Settings → Account, the same cristianbagrin.com account as Chris's 
 
 ## On a phone
 
-Swipe from near the left edge for the drafts drawer (swipe back or tap beside it to close); its buttons sit at the bottom. The bench carries Review, the Lab, Trim, ideas and the format. While reviewing, notes are chips under their paragraph that open in a sheet. Inputs are 16px, so the page never zooms.
+Swipe from near the left edge for the drafts drawer (swipe back or tap beside it to close); its buttons sit at the bottom. Review is in ⋯ (the palette); while reviewing, the bench carries the format, the Lab, Trim, Post and Done. While reviewing, notes are chips under their paragraph that open in a sheet. Inputs are 16px, so the page never zooms.
 
 ## Run it locally
 
