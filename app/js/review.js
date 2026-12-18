@@ -242,10 +242,22 @@
     const g = $('gutter');
     const sr = $('surface').getBoundingClientRect();
     let k = 0;
-    for (const n of list) {
-      const spans = Editor.rootEl().querySelectorAll('[data-id="' + CSS.escape(n.id) + '"]');
+    // One pass over the page for the marked spans, and every place read before any is written
+    // (a write between reads lays the page out again: slow on a long draft).
+    const byId = new Map();
+    if (list.length) {
+      for (const s of Editor.rootEl().querySelectorAll('[data-id]')) {
+        const id = s.getAttribute('data-id');
+        if (!byId.has(id)) byId.set(id, []);
+        byId.get(id).push(s);
+      }
+    }
+    const boxes = list.map((n) => {
       let top = Infinity, bottom = -Infinity;
-      for (const s of spans) for (const r of s.getClientRects()) { top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); }
+      for (const s of byId.get(n.id) || []) for (const r of s.getClientRects()) { top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); }
+      return { n, top, bottom };
+    });
+    for (const { n, top, bottom } of boxes) {
       if (top === Infinity) continue;
       let b = brackets[k];
       if (!b) { b = el('span', { class: 'bracket' }); g.append(b); brackets[k] = b; }
@@ -302,18 +314,23 @@
     if (show) {
       const extra = lineExtras();
       const whole = !!app().state.settings.paragraphCost; // off: only what is extra shows
-      let off = 0, line = -1;
+      // Read every place first, then write: a style change between two reads makes the browser
+      // lay out the page again, once per paragraph (seconds on a book-length draft).
+      const rows = [];
+      let off = 0;
       for (const ln of Editor.getText().split('\n')) {
         const start = off;
         off += ln.length + 1;
-        line++;
         const words = Engine.countWords(TDW.Inline.plain(ln));
         if (!words) continue;
         const lineNo = Editor.lineOfIndex(start);
         const xr = extra.get(lineNo);
         const x = xr ? Math.min(xr.words, words) : 0;
         if (!x && !whole) continue; // nothing to cut here, and the paragraph's own cost is switched off
-        const rc = Editor.rectAt(start);
+        rows.push({ start, lineNo, xr, x, words });
+      }
+      for (const r of rows) r.rc = Editor.rectAt(r.start);
+      for (const { lineNo, xr, x, words, rc } of rows) {
         if (!rc) continue;
         let c = costs[k];
         if (!c) {
