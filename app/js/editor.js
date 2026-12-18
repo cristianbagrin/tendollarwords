@@ -1688,8 +1688,8 @@
     if (picked) {
       if (pickedKey(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       const mod0 = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-      // A letter or other plain key: nothing (it would type into a block you can't see a caret in).
-      if (!mod0 && e.key.length === 1) { e.preventDefault(); return; }
+      // A letter: back to typing, at the end of the last picked block (the key goes in there).
+      if (!mod0 && !e.altKey && e.key.length === 1) unpick('end');
     }
     if (lineStartBackspace(e)) return;
     const mod = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;

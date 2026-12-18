@@ -281,6 +281,16 @@
     updateBackspace();
     if (state.mode === 'edit') refresh(); else refreshPanel();
     if (Dialogs.isDraftsOpen()) Dialogs.renderDraftList();
+    // The caret goes into the text, so you can type straight away (from the sidebar, a part's link,
+    // a crumb, the first open). Not over a sheet that's asking something, and not on a phone,
+    // where focus would pull up the keyboard.
+    requestAnimationFrame(() => {
+      if (state.draft !== d || state.loading || UI.device.touch) return;
+      if (document.querySelector('dialog[open]') || UI.menuOpen()) return;
+      const a = document.activeElement;
+      if (a && a !== document.body && a.closest && a.closest('input, textarea, select, [contenteditable="true"]')) return;
+      Editor.focus();
+    });
   }
 
   let openSeq = 0;
