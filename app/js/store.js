@@ -122,7 +122,8 @@
 
   // The title is the draft's first sentence.
   function firstSentence(text) {
-    const line = String(text || '').split('\n').map(plainLine).find(Boolean) || '';
+    let line = '';
+    for (const l of String(text || '').split('\n')) { line = plainLine(l); if (line) break; } // the first line with words; the rest isn't read
     if (!line) return '';
     const list = TDW.Engine ? TDW.Engine.splitSentences(line) : [];
     const first = (list.length ? line.slice(list[0].start, list[0].end) : line).trim();

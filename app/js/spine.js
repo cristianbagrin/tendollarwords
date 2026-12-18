@@ -16,7 +16,14 @@
   let shown = null, tween = null, nbBtn = null, saveErr = false, refundEl = null, refundSum = 0, refundAt = 0;
 
   /* ---------- Counts ---------- */
-  const charsOf = (md) => md.split('\n').map((l) => Inline.plain(l)).join('\n').replace(/\n+/g, '\n').trim().length;
+  // Each line's plain text is kept, so a keystroke reads one line again, not the whole draft.
+  const plainMemo = new Map();
+  const plainOf = (l) => {
+    let p = plainMemo.get(l);
+    if (p === undefined) { if (plainMemo.size > 20000) plainMemo.clear(); p = Inline.plain(l); plainMemo.set(l, p); }
+    return p;
+  };
+  const charsOf = (md) => md.split('\n').map(plainOf).join('\n').replace(/\n+/g, '\n').trim().length;
 
   function tally() {
     const d = app().state.draft;
