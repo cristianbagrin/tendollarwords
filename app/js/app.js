@@ -7,7 +7,7 @@
   const { Engine, Editor, UI, Store, Sound, Dialogs, Spell, Formats, Marks } = TDW;
   const opt = (name) => TDW[name] || null;
 
-  const APP_VERSION = '5.0.11';
+  const APP_VERSION = '5.0.13';
   const SAMPLE_TEXT = [
     'Every word you type costs ten dollars. That sounds harsh, but it is really the fastest way to learn to cut.',
     'Most people write long sentences because they are afraid that short ones will make them look simple to readers.',
@@ -454,8 +454,10 @@
     if (ch.key === 'tdw.settings') { reloadSettings(); return; }
     if (ch.key === 'tdw.geminiKey') { refreshPanel(); return; }
     if (ch.conflict) {
-      if (Date.now() - conflictWarnedAt > 60000) UI.toast('This draft is also open in another tab. Type in one tab at a time, or one will overwrite the other.');
+      // store.js kept the other version in Overflow; this tab's typing stays on the page.
+      if (Date.now() - conflictWarnedAt > 60000) UI.toast('Another version of this draft came in while you were typing. It’s in Overflow, so nothing is lost.');
       conflictWarnedAt = Date.now();
+      refreshPanel();
       return;
     }
     const d = state.draft;

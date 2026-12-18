@@ -48,6 +48,7 @@
   let persistAsked = false;
   let loaded = false;
   let openId = null;
+  const unsaved = new Set(); // items whose last save didn't reach storage (it was full)
   let isBusy = () => false;
 
   const countWords = (t) => TDW.Engine.countWords(t);
@@ -260,6 +261,17 @@
     }
   }
 
+  const linesOf = (t) => String(t || '').replace(/\s+$/, '').split('\n');
+  function unionLines(a, b) {
+    const mine = String(a || '');
+    const have = new Set(linesOf(mine));
+    const add = linesOf(b).filter((l) => l.trim() && !have.has(l));
+    return add.length ? (mine.trim() ? mine.replace(/\s+$/, '') + '\n' : '') + add.join('\n') : mine;
+  }
+  function stampOf(ms) {
+    try { return new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (_) { return new Date(ms).toISOString().slice(0, 16).replace('T', ' '); }
+  }
+
   // Another tab saved something. Reload that one draft in place so every reference stays valid.
   function onStorage(e) {
     if (!e.key || (e.storageArea && e.storageArea !== localStorage)) return;
@@ -282,9 +294,19 @@
     // A stale copy from another tab must never drop a link this tab already has.
     if (cur.notionId && !incoming.notionId) for (const k of LINK_FIELDS) incoming[k] = cur[k];
     if (id === openId && isBusy()) {
-      for (const k of LINK_FIELDS) cur[k] = incoming[k];
-      // Typed in another tab too: this tab's next save wins, so say so instead of losing it quietly.
-      if (incoming.text !== cur.text && incoming.textAt > cur.textAt) emit({ key: e.key, id, conflict: true });
+      // This tab is typing in it, so its next save writes the text. Everything else comes from
+      // the other tab (status, tags, a move, sync's Overflow), and a text that is news here (not
+      // what this tab last saved or loaded) goes into Overflow, so the next save can't lose it.
+      const theirs = incoming.text;
+      const news = theirs !== cur.text && theirs !== savedText.get(id) && theirs.trim();
+      const keep = { text: cur.text, textAt: cur.textAt, ann: cur.ann, deletedAt: cur.deletedAt, dirty: cur.dirty || incoming.dirty };
+      let overflow = unionLines(cur.overflow, incoming.overflow);
+      if (news && !overflow.includes(theirs.replace(/\s+$/, ''))) {
+        overflow = (overflow.trim() ? overflow.replace(/\s+$/, '') + '\n\n' : '') + 'From another window, ' + stampOf(incoming.textAt || Date.now()) + ':\n' + theirs.replace(/\s+$/, '');
+      }
+      Object.assign(cur, incoming, keep, { overflow, updatedAt: Math.max(cur.updatedAt, incoming.updatedAt) });
+      savedText.set(id, theirs); // what's in storage now
+      if (news) emit({ key: e.key, id, conflict: true });
       return;
     }
     // Text older than ours: another tab saved its copy (say, marking it synced) just after we
@@ -378,7 +400,8 @@
       draft.textAt = Math.max(Date.now(), (draft.textAt || 0) + 1);
       savedText.set(draft.id, draft.text);
     }
-    if (set(PREFIX + draft.id, JSON.stringify(draft)) === 'quota') return false;
+    if (set(PREFIX + draft.id, JSON.stringify(draft)) === 'quota') { unsaved.add(draft.id); return false; }
+    unsaved.delete(draft.id);
     if (!persistAsked) {
       persistAsked = true;
       try {
@@ -395,6 +418,7 @@
     load();
     drafts.delete(id);
     savedText.delete(id);
+    unsaved.delete(id);
     remove(PREFIX + id);
   }
 
@@ -462,7 +486,8 @@
   // Every part, at any depth, in reading order.
   function descendants(id) {
     const out = [];
-    const walk = (pid, depth) => { if (depth > 50) return; for (const c of children(pid)) { out.push(c); walk(c.id, depth + 1); } };
+    const seen = new Set([id == null ? null : String(id)]);
+    const walk = (pid, depth) => { if (depth > 50) return; for (const c of children(pid)) { if (seen.has(c.id)) continue; seen.add(c.id); out.push(c); walk(c.id, depth + 1); } };
     walk(id, 0);
     return out;
   }
@@ -479,6 +504,28 @@
       d = p;
     }
     return out;
+  }
+
+  /* Projects that hold each other (two devices moved X into Y and Y into X at once): every device
+     breaks the loop the same way, by taking the lowest id out to the top. Returns the ids moved. */
+  function breakCycles() {
+    load();
+    const moved = [];
+    for (const d of [...drafts.values()]) {
+      if (!isDraft(d) || !d.parentId) continue;
+      const loop = [d.id];
+      let p = drafts.get(d.parentId);
+      while (isDraft(p) && p.parentId && !loop.includes(p.id) && loop.length < 200) { loop.push(p.id); p = drafts.get(p.parentId); }
+      if (!isDraft(p) || p.id !== d.id) continue; // not a loop through d
+      const low = loop.slice().sort()[0];
+      const x = drafts.get(low);
+      if (!x.parentId) continue;
+      x.parentId = null;
+      x.updatedAt = Date.now();
+      saveDraft(x);
+      moved.push(low);
+    }
+    return moved;
   }
 
   // An order that puts an item at `index` among `siblings` (already sorted, without it).
@@ -570,7 +617,15 @@
     load();
     const n = normalize(raw);
     const cur = drafts.get(n.id);
-    if (cur) { Object.assign(cur, n); saveDraft(cur); return cur; }
+    if (cur) {
+      const was = cur.deletedAt;
+      Object.assign(cur, n);
+      saveDraft(cur);
+      // Brought back by a merge (written in elsewhere after it was deleted here): the parts
+      // deleted with it come back too.
+      if (was && !cur.deletedAt) for (const c of [...drafts.values()]) if (c.deletedAt === was && c.parentId === cur.id) restore(c.id);
+      return cur;
+    }
     saveDraft(n);
     return n;
   }
@@ -689,6 +744,10 @@
     // 5.0: items, projects, ideas.
     create, update, move, children, descendants, ancestors, ideas, addIdea, ideaToDraft,
     remove: deleteDraft, restore, deleted, getAny, allItems, forget, adopt, today, dayOf,
+    breakCycles,
+    // Whether an item's last save reached storage, and the copy that's there (for sync's records).
+    isUnsaved: (id) => unsaved.has(id),
+    stored(id) { const raw = readJSON(PREFIX + id, null); return raw && typeof raw === 'object' ? normalize(Object.assign({}, raw, { id })) : null; },
     // What items-sync.js last synced, per item, and its place in the server's list of changes.
     getSyncMeta(id) { const m = readJSON(SYNC + id, null); return m && typeof m === 'object' ? m : null; },
     setSyncMeta(id, m) { if (m) set(SYNC + id, JSON.stringify(m)); else remove(SYNC + id); },
