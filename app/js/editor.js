@@ -793,6 +793,7 @@
     ann = state.ann || Marks.EMPTY;
     render();
     focus();
+    keepCaretInView(); // what came back may be far up the page
     call('onChange', { kind });
   }
 
@@ -843,7 +844,21 @@
     expectSel = { start: sel.start, end: sel.end };
     if (text !== before.text) record(before, kind || 'edit', typed || insert);
     render();
+    keepCaretInView();
     call('onChange', { kind: kind || 'edit' });
+  }
+
+  // The page's selection is set by us, not typed by the browser, so the browser doesn't scroll
+  // to it: Return at the bottom of the window would type on below it. Scroll just enough.
+  function keepCaretInView() {
+    if (document.activeElement !== root || composing) return;
+    const rc = rectAtVis(sel.end);
+    if (!rc) return;
+    const spine = document.querySelector('.spine');
+    const top = (spine ? spine.getBoundingClientRect().bottom : 0) + 8;
+    const bottom = (TDW.UI && TDW.UI.visibleBottom ? TDW.UI.visibleBottom() : window.innerHeight) - Math.max(72, 2.5 * rc.lh); // a little room under the line, clear of the bench
+    if (rc.lineTop < top) window.scrollBy(0, rc.lineTop - top);
+    else if (rc.lineTop + rc.lh > bottom) window.scrollBy(0, rc.lineTop + rc.lh - bottom);
   }
 
   // The closed toggle that hides the caret's line, if any, opens ("▸" and "▾" are the same length,
