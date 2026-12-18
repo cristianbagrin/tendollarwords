@@ -735,6 +735,8 @@
     const acc = read();
     if (!acc) return;
     if (acc.dirty) { try { await pushNow(); } catch (_) { /* offline: they wait for the next sign-in */ } }
+    // What was typed in the last seconds goes up before the account's keys leave this browser.
+    if (TDW.ItemsSync) { try { if (TDW.App && TDW.App.saveNow) TDW.App.saveNow(); await TDW.ItemsSync.syncNow(); } catch (_) { /* offline: they wait */ } }
     if (acc.token) { try { await shared('logout', {}, acc.token); } catch (_) { /* the session expires unused */ } }
     clearTimeout(pushTimer);
     clearInterval(pollTimer);

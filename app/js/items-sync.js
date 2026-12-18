@@ -205,16 +205,41 @@
 
   /* ---------- One pass: down, then up ---------- */
 
-  // This browser's place in the server's list, for this vault. Another vault: start over.
+  /* This browser's place in the server's list, for this vault. Another vault: start over. When it
+     belongs to another account (someone else signed in on this computer), what this browser synced
+     with the last one stays here and is not uploaded into this one ("foreign"); it syncs again if
+     that account comes back. The same account with a new vault (its synced data was removed)
+     uploads everything again. */
+  const who = (acc) => String(acc.email || '').toLowerCase();
   function stateFor(acc) {
     const tag = acc.vaultId.slice(0, 16);
     let s = Store.getSyncState();
     if (!s || s.v !== tag) {
+      const otherAccount = s && s.v && s.who && s.who !== who(acc);
+      const mark = new Map();
+      for (const d of Store.allItems()) {
+        const m = Store.getSyncMeta(d.id);
+        if (!m) continue;
+        const from = m.foreign || (m.k && otherAccount ? s.who : null);
+        if (from && from !== who(acc)) mark.set(d.id, from);
+      }
       Store.clearSyncMeta();
-      s = { v: tag, seq: 0 };
+      for (const [id, from] of mark) Store.setSyncMeta(id, { foreign: from });
+      s = { v: tag, seq: 0, who: who(acc) };
       Store.setSyncState(s);
-    }
+    } else if (!s.who) { s.who = who(acc); Store.setSyncState(s); }
     return s;
+  }
+
+  /* What this browser last synced for an item. When the item's last save didn't reach storage (it
+     was full), the record also keeps the hashes of the copy that is in storage, so after a reload
+     that stale copy is recognized and fetched over, not pushed as a change. */
+  let diskFull = false;
+  function record(id, k, r, h) {
+    if (!Store.isUnsaved(id)) { Store.setSyncMeta(id, { k, r, h }); return; }
+    diskFull = true;
+    const disk = Store.stored(id);
+    Store.setSyncMeta(id, { k, r, h, disk: disk ? hashes(fieldsOf(disk)) : {} });
   }
 
   function withApplying(fn) {
@@ -252,7 +277,7 @@
         if (id < twin.id) {
           d = adoptTwin(twin, id, remote, obj.at);
           plan.retire.push(twin.id);
-          Store.setSyncMeta(id, { k, r: rec.rev, h: hashes(remote) });
+          record(id, k, rec.rev, hashes(remote));
           return d;
         }
         plan.purge.push({ k, r: rec.rev, id, into: twin.id, remote, at: obj.at });
@@ -261,7 +286,7 @@
     }
     if (!d) {
       d = withApplying(() => Store.adopt(toItem(id, remote, { updatedAt: Number(obj.at) || Date.now() })));
-      Store.setSyncMeta(id, { k, r: rec.rev, h: hashes(remote) });
+      record(id, k, rec.rev, hashes(remote));
       if (!d.deletedAt) call('onList');
       return d;
     }
@@ -272,7 +297,7 @@
     if (!Vault.same(m.fields, local)) {
       withApplying(() => Store.adopt(toItem(id, m.fields, Object.assign({}, d, { updatedAt: Math.max(d.updatedAt, Number(obj.at) || 0) }))));
     }
-    Store.setSyncMeta(id, { k, r: rec.rev, h: hashes(remote) });
+    record(id, k, rec.rev, hashes(remote));
     tell(before, d, wasLive);
     return d;
   }
@@ -293,6 +318,7 @@
 
   // A tombstone with nothing left (deleted for good elsewhere).
   function absorbGone(id, k, rev) {
+    flushOpen(id);
     const d = Store.getAny(id);
     const meta = Store.getSyncMeta(id);
     if (!d) { Store.setSyncMeta(id, { k, r: rev, gone: 1 }); return; }
@@ -311,14 +337,20 @@
     const list = await post('items', { id: acc.vaultId, secret: acc.secret, since: s.seq });
     const bySid = new Map();
     for (const d of Store.allItems()) bySid.set(await sidOf(acc, d.id), d.id);
-    // Addresses this browser remembers for items it no longer has (deleted for good).
     const need = [];
+    // Copies left stale in storage when it was full (see record): fetched again and merged over.
+    for (const d of Store.allItems()) {
+      const meta = Store.getSyncMeta(d.id);
+      if (!meta || !meta.disk || !meta.k || Store.isUnsaved(d.id) || !sameHashes(hashes(fieldsOf(d)), meta.disk)) continue;
+      Store.setSyncMeta(d.id, { k: meta.k, r: 0, h: meta.disk });
+      need.push(meta.k);
+    }
     for (const [k, rev, del] of list.items || []) {
       const id = bySid.get(k);
       const meta = id ? Store.getSyncMeta(id) : null;
       if (meta && meta.r >= rev) continue;
       if (del) { if (id) absorbGone(id, k, rev); continue; }
-      need.push(k);
+      if (!need.includes(k)) need.push(k);
     }
     const plan = { retire: [], purge: [] };
     while (need.length) {
@@ -376,6 +408,7 @@
     const parents = new Set(all.filter((x) => x.parentId && !x.deletedAt).map((x) => x.parentId));
     for (const d of all) {
       const meta = Store.getSyncMeta(d.id);
+      if (meta && meta.foreign) continue; // another account's, from before it signed out here
       const fields = fieldsOf(d);
       const hs = hashes(fields);
       if (meta && meta.h && sameHashes(hs, meta.h)) continue;
@@ -415,7 +448,7 @@
         const res = await post('put', { id: acc.vaultId, secret: acc.secret, items: batch });
         for (let i = 0; i < res.items.length; i++) {
           const r = res.items[i], p = sent[i];
-          if (!r.conflict) { Store.setSyncMeta(p.d.id, { k: p.k, r: r.rev, h: p.hs }); continue; }
+          if (!r.conflict) { record(p.d.id, p.k, r.rev, p.hs); continue; }
           conflicts++;
           if (r.ct) await absorb(acc, p.k, r, plan);
           else if (r.rev) Store.setSyncMeta(p.d.id, { k: p.k, r: r.rev, h: (p.meta && p.meta.h) || {} }); // gone there: ours comes back
@@ -450,11 +483,17 @@
     if (!acc) { report('off'); return; }
     const s = stateFor(acc);
     report('syncing');
+    diskFull = false;
     await pullDown(acc, s);
     if (!account() || account().vaultId !== acc.vaultId) return;
-    const big = await pushUp(acc);
+    // Projects moved into each other on two devices at once: the same fix everywhere, synced.
+    if (Store.breakCycles().length) call('onList');
+    let big = await pushUp(acc);
     await purgeOld(acc);
+    // A draft too big to sync says so on every pass, not just the one that found it.
+    if (!big) for (const d of Store.allItems()) { const m = Store.getSyncMeta(d.id); if (!d.deletedAt && m && m.tooBig && m.tooBig === hashes(fieldsOf(d)).content) { big = d; break; } }
     if (big) report('error', '“' + Store.displayTitle(big) + '” is too large to sync. Split it into parts.');
+    else if (diskFull || [...Store.allItems()].some((d) => Store.isUnsaved(d.id))) report('error', "This browser's storage is full, so some changes are only in your account. Delete old drafts or free space, then reload.");
     else report('synced');
   }
 

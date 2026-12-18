@@ -24,10 +24,11 @@ function source(file, rev) {
   }
 }
 
-/** This app's server: the vault and the old accounts, in memory. */
-export function appServer() {
+/** This app's server: the vault and the old accounts, in memory. `wrapKv(kv)` may stand in front of
+ *  the database (to make writes fail); the server answers 500 when a handler throws, as the Worker does. */
+export function appServer(wrapKv) {
   const kv = memoryKV();
-  const vault = createVaultHandler({ kv });
+  const vault = createVaultHandler({ kv: wrapKv ? wrapKv(kv) : kv });
   const old = createHandler({ kv, legacySignup: true, secure: false });
   return {
     kv,
@@ -37,7 +38,11 @@ export function appServer() {
       const headers = new Headers(init.headers);
       headers.set('Sec-Fetch-Site', 'same-origin');
       const req = new Request('https://tdw.test' + url, { method: init.method || 'GET', headers, body: init.body });
-      return (m[1] === 'vault' ? vault : old)(req, m[2]);
+      try {
+        return await (m[1] === 'vault' ? vault : old)(req, m[2]);
+      } catch (e) {
+        return new Response(JSON.stringify({ error: 'server', message: String(e) }), { status: 500 });
+      }
     },
   };
 }
@@ -46,18 +51,32 @@ export function appServer() {
  * A browser with Ten Dollar Words open. `shared` answers the account service (its base URL is `sharedApi`), `app`
  * this app's server. `rev` loads an older version of the app's code from git.
  */
-export function browser({ shared, sharedApi, app, rev }) {
-  const items = new Map();
+export function browser({ shared, sharedApi, app, rev, storage, quota, tabs }) {
+  // storage: a Map two tabs of one browser share; quota(key, value): true makes that write fail as
+  // when storage is full; tabs: an array the tabs sharing storage join, for storage events.
+  const items = storage || new Map();
+  const storageListeners = [];
+  const me = { pending: [] };
+  const tell = (key, oldValue, newValue) => { if (tabs) for (const t of tabs) if (t !== me) t.pending.push({ key, oldValue, newValue }); };
   const localStorage = {
     getItem: (k) => (items.has(k) ? items.get(k) : null),
-    setItem: (k, v) => void items.set(k, String(v)),
-    removeItem: (k) => void items.delete(k),
+    setItem: (k, v) => {
+      if (quota && quota(k, String(v))) throw Object.assign(new Error('The quota has been exceeded.'), { name: 'QuotaExceededError' });
+      const was = items.has(k) ? items.get(k) : null;
+      items.set(k, String(v));
+      tell(k, was, String(v));
+    },
+    removeItem: (k) => {
+      const was = items.has(k) ? items.get(k) : null;
+      items.delete(k);
+      tell(k, was, null);
+    },
     key: (i) => [...items.keys()][i] ?? null,
     get length() {
       return items.size;
     },
   };
-  localStorage.setItem('tdw.dev.accountApi', sharedApi.replace(/\/?$/, '/'));
+  if (!items.has('tdw.dev.accountApi')) items.set('tdw.dev.accountApi', sharedApi.replace(/\/?$/, '/'));
   const timers = new Set();
   const later = (fn) => {
     const h = { fn };
@@ -72,7 +91,7 @@ export function browser({ shared, sharedApi, app, rev }) {
     navigator: { onLine: true },
     location: { hostname: 'localhost', origin: 'http://localhost', protocol: 'http:' },
     document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
-    addEventListener() {},
+    addEventListener(type, fn) { if (type === 'storage') storageListeners.push(fn); },
     removeEventListener() {},
     setTimeout: later,
     setInterval: later,
@@ -88,16 +107,18 @@ export function browser({ shared, sharedApi, app, rev }) {
     if (code != null) vm.runInContext(code, ctx, { filename: `${rev ? rev + ':' : ''}app/js/${f}` });
   }
   const signedOut = [];
+  let current = null; // the draft the app has open
   // What items sync told the app: { remoteText: [ids], remoteDelete: [ids], list: n }.
   const told = { remoteText: [], remoteDelete: [], list: 0 };
   if (ctx.TDW.ItemsSync) {
     ctx.TDW.ItemsSync.init({
       onRemoteText: (d) => told.remoteText.push(d.id), onRemoteDelete: (d) => told.remoteDelete.push(d.id), onList: () => { told.list++; },
-      current: () => null,
+      current: () => current,
     });
   }
   ctx.TDW.Account.init({ onSignedOut: (m) => signedOut.push(m) });
-  return {
+  if (tabs) tabs.push(me);
+  return Object.assign(me, {
     TDW: ctx.TDW,
     Account: ctx.TDW.Account,
     Store: ctx.TDW.Store,
@@ -111,5 +132,9 @@ export function browser({ shared, sharedApi, app, rev }) {
     acc: () => JSON.parse(items.get('tdw.account') ?? 'null'),
     /** Stop whatever it had scheduled. */
     close: () => timers.clear(),
-  };
+    /** The draft the app has open (sync saves it before changing it under the app). */
+    setCurrent: (d) => { current = d; },
+    /** Deliver the storage events other tabs caused since the last call. */
+    flush: () => { for (const e of me.pending.splice(0)) for (const fn of storageListeners) fn(Object.assign({ storageArea: localStorage }, e)); },
+  });
 }

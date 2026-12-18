@@ -161,7 +161,14 @@ export function createVaultHandler(opts) {
         const rec = await kv.get(key);
         const cur = rec && rec.data;
         const rev = cur ? cur.rev : 0;
-        if (rev !== it.base) { results.push(Object.assign({ conflict: true }, itemOut(it.k, cur))); continue; }
+        if (rev !== it.base) {
+          results.push(Object.assign({ conflict: true }, itemOut(it.k, cur)));
+          // A row written by a put whose index write failed (busy, or an error between the two):
+          // the index catches up now, so other devices see it.
+          const e = known[it.k];
+          if (cur && (!e || e[0] < cur.rev)) done.push([it.k, cur.rev, cur.del ? 1 : 0]);
+          continue;
+        }
         const next = it.del === true ? { rev: rev + 1, del: t, at: t } : { rev: rev + 1, iv: it.iv, ct: it.ct, at: t };
         if (!(await kv.put(key, next, cur ? { etag: rec.etag } : { isNew: true }))) {
           const fresh = await kv.get(key);
