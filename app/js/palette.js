@@ -23,6 +23,7 @@
     const st = app().state;
     const d = st.draft;
     const parent = d && d.parentId ? TDW.Store.getDraft(d.parentId) : null;
+    const sib = (step) => { if (!parent) return null; const s = TDW.Store.children(parent.id); return s[s.findIndex((x) => x.id === d.id) + step] || null; };
     const lens = st.mode === 'edit';
     const nb = app().backspaceOff(d);
     const fmt = d ? Formats.get(d.format).key : 'basic';
@@ -39,6 +40,8 @@
       d && TDW.Project.chosenBlocks() ? { group: 'Project', label: 'Turn into a new part', icon: 'turn', desc: 'The selected blocks leave this page for a part of it', run: () => { const c = TDW.Project.chosenBlocks(); if (c) TDW.Project.blocksToPart(c.a, c.b); }, words: 'split selection blocks chapter page subpage move out extract' } : null,
       d && TDW.Project.chosenBlocks() ? { group: 'Project', label: 'Move the selected blocks to…', icon: 'turn', desc: 'The end of another draft', run: () => { const c = TDW.Project.chosenBlocks(); if (c) TDW.Project.blocksToDraft(c.a, c.b); }, words: 'move send blocks selection another draft chapter part' } : null,
       d ? { group: 'Project', label: 'Move to a project…', icon: 'turn', run: () => TDW.Drafts.moveTo(d, document.getElementById('spine-title')), words: 'move to add put into part of project book chapter parent' } : null,
+      sib(1) ? { group: 'Project', label: 'Go to the next part', icon: 'chevRight', note: TDW.Project.nameOf(sib(1)), run: () => app().openDraft(sib(1).id), words: 'next chapter forward part' } : null,
+      sib(-1) ? { group: 'Project', label: 'Go to the previous part', icon: 'chevLeft', note: TDW.Project.nameOf(sib(-1)), run: () => app().openDraft(sib(-1).id), words: 'previous prev back chapter part' } : null,
       parent ? { group: 'Project', label: 'Open “' + TDW.Project.nameOf(parent) + '”', icon: 'book', desc: 'The project this is part of', run: () => app().openDraft(parent.id), words: 'go up parent project book back' } : null,
       d && TDW.Store.children(d.id).length ? { group: 'Project', label: 'Read as one', icon: 'book', run: () => TDW.Project.read(d.id), words: 'manuscript book whole project export copy markdown' } : null,
       { group: 'Ideas', label: 'Catch an idea', icon: 'idea', keys: K('idea'), run: () => TDW.Ideas.capture(), words: 'new idea note capture inbox' },
