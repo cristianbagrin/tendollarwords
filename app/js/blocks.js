@@ -5,7 +5,11 @@
      Alternatives, Note, Duplicate, Move up/down, Delete.
    - Type "/" at the start of a block or after a space for the command menu. Keep typing to
      filter ("/h2", "/todo", "/red"), ↑/↓ to choose, Return or Tab to run, Esc to close.
-   - ⌘⇧↑/↓ moves the block, ⌘D duplicates it (in editor.js). */
+   - ⌘⇧↑/↓ moves the block, ⌘D duplicates it (in editor.js).
+   - Pick whole blocks: press in the empty margin beside the text (or under it) and drag across
+     them, press Esc while typing, or click a grip. They turn blue; Delete, ⌘C, ⌘X, ↑/↓, ⇧↑/⇧↓,
+     ⌘⇧↑/↓, ⌘D and "/" (the block menu) act on all of them (the keys are in editor.js). Shift-click
+     a block to stretch the pick to it; Esc, Return or a click in the text goes back to typing. */
 (function () {
   'use strict';
   const TDW = window.TDW = window.TDW || {};
@@ -28,7 +32,7 @@
   ];
   const typeOf = (t) => TYPES.find((x) => x.type === t) || TYPES[0];
 
-  let handle = null, plus = null, grip = null, dropLine = null;
+  let handle = null, plus = null, grip = null, dropLine = null, band = null;
   let hoverLine = -1;
   let drag = null; // { a, b, startY, active }
 
@@ -47,7 +51,8 @@
     grip.innerHTML = '<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3.5" r="1.25"/><circle cx="7" cy="3.5" r="1.25"/><circle cx="3" cy="8" r="1.25"/><circle cx="7" cy="8" r="1.25"/><circle cx="3" cy="12.5" r="1.25"/><circle cx="7" cy="12.5" r="1.25"/></g></svg>';
     handle.append(plus, grip);
     dropLine = UI.el('div', { class: 'blk-drop', hidden: true, 'aria-hidden': 'true' });
-    document.body.append(handle, dropLine);
+    band = UI.el('div', { class: 'blk-band', hidden: true, 'aria-hidden': 'true' });
+    document.body.append(handle, dropLine, band);
 
     for (const b of [plus, grip]) b.addEventListener('mousedown', (e) => e.preventDefault());
     plus.addEventListener('click', (e) => {
@@ -125,9 +130,11 @@
   function onGripDown(e) {
     if (e.button !== 0 || !editable() || hoverLine < 0) return;
     e.preventDefault();
+    const pk = Editor.picked();
     let [a, b] = Editor.selLines();
     const s = Editor.getSelection();
-    if (s.end <= s.start || hoverLine < a || hoverLine > b) { a = b = hoverLine; }
+    if (pk) { if (hoverLine < pk.a || hoverLine > pk.b) a = b = hoverLine; }
+    else if (s.end <= s.start || hoverLine < a || hoverLine > b) { a = b = hoverLine; }
     drag = { a, b, startY: e.clientY, active: false, to: -1 };
     grip.setPointerCapture(e.pointerId);
     grip.addEventListener('pointermove', onDragMove);
@@ -180,7 +187,13 @@
     endDrag();
     drag = null;
     if (!d) return;
-    if (!d.active) { openBlockMenu(d.a, d.b); return; }
+    if (!d.active) {
+      const pk = Editor.picked();
+      if (!pk || pk.a !== d.a || pk.b !== d.b) Editor.pick(d.a, d.b, d.a);
+      const now = Editor.picked() || { a: d.a, b: d.b };
+      openBlockMenu(now.a, now.b);
+      return;
+    }
     const g = d.gap;
     if (g == null || (g >= d.a && g <= d.b + 1)) return;
     const to = g < d.a ? g : g - (d.b - d.a + 1);
@@ -196,9 +209,27 @@
     return { start: A.text, end: B.end };
   }
 
-  function openBlockMenu(a, b) {
+  // Other modules add items for picked blocks here: { label, value, run(a, b) }.
+  const extraItems = [];
+
+  // At the first picked block's left edge, for a menu opened from the keyboard: a real (empty)
+  // element, so the menu treats it like any button it opens from.
+  let pin = null;
+  function anchorAt(a) {
+    if (!pin) { pin = UI.el('span', { class: 'blk-pin', 'aria-hidden': 'true' }); document.body.append(pin); }
+    const b = Editor.block(a);
+    const r = b && b.el ? b.el.getBoundingClientRect() : { left: 0, top: 0 };
+    const lh = b && b.el ? parseFloat(getComputedStyle(b.el).lineHeight) || 24 : 24;
+    pin.style.left = r.left + 'px';
+    pin.style.top = r.top + 'px';
+    pin.style.height = Math.min(lh, r.height || lh) + 'px';
+    return pin;
+  }
+
+  function openBlockMenu(a, b, at) {
     const A = Editor.block(a);
     if (!A) return;
+    const anchor = at || grip;
     const many = b > a;
     const items = [
       { type: 'head', label: many ? (b - a + 1) + ' blocks' : typeOf(A.type).label },
@@ -212,12 +243,15 @@
       { label: 'Duplicate', keys: K('duplicate'), value: 'dup' },
       { label: 'Move up', keys: K('moveUp'), value: 'up' },
       { label: 'Move down', keys: K('moveDown'), value: 'down' },
+      ...(extraItems.length ? [{ type: 'sep' }].concat(extraItems.map((x, k) => ({ label: x.label, value: 'extra:' + k }))) : []),
+      { type: 'sep' },
       { label: 'Delete', value: 'del', danger: true }
     ].filter(Boolean);
-    UI.menu(grip, items, (it) => {
+    UI.menu(anchor, items, (it) => {
       const v = it.value;
-      if (v === 'turn') { setTimeout(() => turnMenu(a, b), 0); return false; }
-      if (v === 'color') { setTimeout(() => colorMenu(a, b), 0); return false; }
+      if (v === 'turn') { setTimeout(() => turnMenu(a, b, anchor), 0); return false; }
+      if (v === 'color') { setTimeout(() => colorMenu(a, b, anchor), 0); return false; }
+      if (typeof v === 'string' && v.startsWith('extra:')) { extraItems[Number(v.slice(6))].run(a, b); return false; }
       if (v === 'dup') { Editor.setCaret(Editor.block(a).start); Editor.duplicateBlocks(a, b); }
       else if (v === 'up') { Editor.moveBlocks(a, b, Math.max(0, a - 1)); }
       else if (v === 'down') { Editor.moveBlocks(a, b, a + 1); }
@@ -226,18 +260,21 @@
       else if (v === 'ai') { const r = blockRange(a, b); Editor.select(r.start, r.end); TDW.Notes && TDW.Notes.compose({ ai: true }); }
       else if (v === 'note') { const r = blockRange(a, b); Editor.select(r.start, r.end); TDW.Notes && TDW.Notes.compose({ ai: false }); }
       return false;
-    });
+    }, null, backToPicked);
   }
 
-  function turnMenu(a, b) {
+  // A menu over picked blocks closes: the keys go back to them (Delete, ↑/↓, ⌘C…).
+  function backToPicked() { setTimeout(() => { if (Editor.picked() && !UI.menuOpen() && !document.querySelector('.color-pop')) Editor.focus(); }, 0); }
+
+  function turnMenu(a, b, anchor) {
     const cur = Editor.block(a).type;
     const items = TYPES.map((t) => ({ label: t.label, note: t.hint, value: t.type, checked: t.type === cur }));
-    UI.menu(grip, items, (it) => { Editor.turnInto(a, b, it.value); return false; });
+    UI.menu(anchor || grip, items, (it) => { Editor.turnInto(a, b, it.value); return false; }, null, backToPicked);
   }
 
-  function colorMenu(a, b) {
+  function colorMenu(a, b, anchor) {
     const r = blockRange(a, b);
-    TDW.Notes && TDW.Notes.colorMenu(grip, r.start, r.end);
+    TDW.Notes && TDW.Notes.colorMenu(anchor || grip, r.start, r.end);
   }
 
   /* ---------- The "/" menu ---------- */
@@ -413,6 +450,131 @@
     if (nb && Editor.caretLine() === ps.line && nb.vis[ps.col] === '/' && Editor.caretCol() === ps.col + 1) openSlash(false, ps.line, ps.col);
   }
 
+
+  /* ---------- Picking blocks with the mouse ---------- */
+
+  // Where a press starts a pick: the empty page beside the text column (a little past it on the
+  // right, more on the left, where the handle sits) and under the last line. Not on anything
+  // that does something of its own.
+  const OWN = 'button, a, input, textarea, select, label, [role], [tabindex], dialog, .menu, .rn, .pcard, .margin, .blk-handle, .bench, .spine, .drafts, .slash-menu, .bubble, .chips, #editor';
+  function inPickZone(e) {
+    if (e.button !== 0 || UI.device.touch || e.pointerType === 'touch' || !editable()) return false;
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
+    const t = e.target;
+    if (!t || !t.closest || t.closest(OWN)) return false;
+    if (document.querySelector('dialog[open]') || UI.menuOpen()) return false;
+    if (document.documentElement.classList.contains('alts-open')) return false;
+    const sheet = document.getElementById('sheet').getBoundingClientRect();
+    if (e.clientX < sheet.left - 140 || e.clientX > sheet.right + 60) return false;
+    const kids = root().children;
+    if (!kids.length) return false;
+    return e.clientY > kids[0].getBoundingClientRect().top - 24;
+  }
+
+  let pickDrag = null; // { x, y (page coords), moved }
+
+  function linesInBand(y1, y2) {
+    const kids = root().children;
+    let a = -1, b = -1;
+    for (let i = 0; i < kids.length; i++) {
+      const r = kids[i].getBoundingClientRect();
+      if (!r.height) continue; // folded away
+      if (r.bottom >= y1 && r.top <= y2) { if (a < 0) a = i; b = i; }
+    }
+    return a < 0 ? null : [a, b];
+  }
+
+  function onPickDown(e) {
+    swallowClick = false;
+    if (!inPickZone(e)) return;
+    e.preventDefault(); // no text selection from out here, and the page keeps its focus
+    pickDrag = { x: e.clientX, y: e.clientY + window.scrollY, moved: false, cx: e.clientX, cy: e.clientY, shift: e.shiftKey };
+    document.addEventListener('mousemove', onPickMove);
+    document.addEventListener('mouseup', onPickUp, { once: true });
+  }
+
+  let autoScroll = 0;
+  function drawBand() {
+    const d = pickDrag;
+    if (!d) return;
+    const y0 = d.y - window.scrollY;
+    const top = Math.min(y0, d.cy), bottom = Math.max(y0, d.cy);
+    band.hidden = false;
+    band.style.left = Math.min(d.x, d.cx) + 'px';
+    band.style.top = top + 'px';
+    band.style.width = Math.abs(d.cx - d.x) + 'px';
+    band.style.height = (bottom - top) + 'px';
+    const got = linesInBand(top, bottom);
+    if (got) {
+      const pk = Editor.picked();
+      // Dragging up from below picks from the last line up; the anchor is where the press began.
+      const anchor = d.cy >= y0 ? got[0] : got[1];
+      if (!pk || pk.a !== got[0] || pk.b !== got[1]) Editor.pick(got[0], got[1], anchor);
+    } else if (Editor.picked()) Editor.unpick('none');
+  }
+
+  function onPickMove(e) {
+    const d = pickDrag;
+    if (!d) return;
+    d.cx = e.clientX; d.cy = e.clientY;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY + window.scrollY - d.y) < 5) return;
+    if (!d.moved) { d.moved = true; hide(); TDW.Bubble && TDW.Bubble.hide(); document.documentElement.classList.add('is-picking-blocks'); }
+    drawBand();
+    // Near the top or bottom: the page scrolls and the band follows.
+    const vh = window.innerHeight;
+    const speed = e.clientY < 70 ? -14 : e.clientY > vh - 50 ? 14 : 0;
+    cancelAnimationFrame(autoScroll);
+    if (speed) {
+      const step = () => { if (!pickDrag) return; window.scrollBy(0, speed); drawBand(); autoScroll = requestAnimationFrame(step); };
+      autoScroll = requestAnimationFrame(step);
+    }
+  }
+
+  function onPickUp() {
+    const d = pickDrag;
+    pickDrag = null;
+    cancelAnimationFrame(autoScroll);
+    document.removeEventListener('mousemove', onPickMove);
+    document.documentElement.classList.remove('is-picking-blocks');
+    band.hidden = true;
+    if (!d || d.moved) return;
+    // A click out here (not a drag) lets go of picked blocks, and does nothing else (under the
+    // text it would otherwise add a line).
+    if (Editor.picked()) { Editor.unpick('end'); swallowClick = true; }
+  }
+  let swallowClick = false;
+
+  // Shift-click on a block while blocks are picked: the pick stretches to it.
+  function onRootDown(e) {
+    const pk = Editor.picked();
+    if (!pk || !e.shiftKey || e.button !== 0) return;
+    const i = lineAtY(e.clientY);
+    if (i < 0) return;
+    e.preventDefault();
+    const anchor = pk.anchor != null ? pk.anchor : pk.a;
+    Editor.pick(anchor, i, anchor);
+  }
+
+  // Esc while typing picks the block (or the blocks the selection touches), like Notion. Anything
+  // else open that Esc closes goes first: it took the key.
+  function onEscape(e) {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (document.activeElement !== root() || Editor.picked() || !editable() || slash) return;
+    if (escTaken || UI.menuOpen() || document.querySelector('dialog[open]')) return;
+    if (TDW.Alts && TDW.Alts.isOpen && TDW.Alts.isOpen()) return;
+    if (TDW.Notes && TDW.Notes.isCardOpen && TDW.Notes.isCardOpen()) return;
+    const [a, b] = Editor.selLines();
+    e.preventDefault();
+    Editor.pick(a, b, a);
+  }
+  // What was open when Esc went down (menus close on the same key, before we see it).
+  let escTaken = false;
+  function onEscapeFirst(e) {
+    if (e.key !== 'Escape') return;
+    escTaken = !!(UI.menuOpen() || slash || document.querySelector('dialog[open]') || (TDW.Bubble && TDW.Bubble.isShown && TDW.Bubble.isShown()) ||
+      (TDW.Alts && TDW.Alts.isOpen && TDW.Alts.isOpen()) || (TDW.Notes && TDW.Notes.isCardOpen && TDW.Notes.isCardOpen()));
+  }
+
   /* ---------- Wiring ---------- */
 
   function wire() {
@@ -421,6 +583,13 @@
     window.addEventListener('scroll', () => { if (!drag) hide(); if (slash) positionSlash(); }, { passive: true });
     window.addEventListener('keydown', onKey, true);
     root().addEventListener('beforeinput', onBeforeInput, true);
+    document.addEventListener('mousedown', onPickDown);
+    document.addEventListener('click', (e) => { if (swallowClick) { swallowClick = false; e.stopPropagation(); } }, true);
+    root().addEventListener('mousedown', onRootDown, true);
+    window.addEventListener('keydown', onEscapeFirst, true);
+    window.addEventListener('keydown', onEscape);
+    Editor.on('onPickMenu', ({ a, b }) => openBlockMenu(a, b, anchorAt(a)));
+    Editor.on('onPick', (pk) => { if (pk) { hide(); closeSlash(); } });
     root().addEventListener('keydown', () => hide());
     root().addEventListener('blur', () => setTimeout(() => { if (slash && document.activeElement !== root()) closeSlash(); }, 0));
     document.addEventListener('pointerdown', (e) => {
@@ -437,6 +606,8 @@
     onSelect() { if (slash) requestAnimationFrame(drawSlash); },
     onMode() { hide(); closeSlash(); },
     TYPES, openSlash, closeSlash, openBlockMenu,
+    // For picked blocks' menu: addMenuItem({ label, run(a, b) }) (Projects: "Turn into a new part").
+    addMenuItem(x) { extraItems.push(x); },
     isSlashOpen: () => !!slash
   };
 })();

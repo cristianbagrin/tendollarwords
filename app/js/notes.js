@@ -87,7 +87,11 @@
     const swatch = (c, label) => {
       const b = UI.el('button', { type: 'button', class: 'swatch sw-' + (c || 'default') + (c === cur ? ' is-on' : ''), 'aria-label': label, text: 'A' });
       b.addEventListener('mousedown', (e) => e.preventDefault());
-      b.addEventListener('click', () => { closeColor(); applyColor(start, end, c); });
+      b.addEventListener('click', () => {
+        closeColor();
+        applyColor(start, end, c);
+        if (!document.activeElement || document.activeElement === document.body) Editor.focus(); // opened from a menu that took the focus
+      });
       return b;
     };
     const last = lastColor();

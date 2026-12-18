@@ -51,6 +51,7 @@
   let openNote = null;    // the note whose card is open
   let activeId = null;
   let resizeRaf = 0;
+  let picked = null;     // blocks selected as blocks, like Notion: { a, b, anchor } (lines); null while editing text
   let reconcileTimer = 0;
   const history = { undo: [], redo: [] };
 
@@ -100,7 +101,9 @@
 
   function setModel(t) {
     text = t;
+    const had = lines.length;
     lines = t.split('\n');
+    if (picked && lines.length !== had) picked = null;
     starts = new Array(lines.length);
     vstarts = new Array(lines.length);
     P = new Array(lines.length);
@@ -290,6 +293,7 @@
     const a = { cls: 'ln ln-' + t, n: '', ph: '' };
     if (t === 'todo' && p.blk.checked) a.cls += ' is-done';
     if (t === 'toggle' && p.blk.open === false) a.cls += ' is-closed';
+    if (picked && i >= picked.a && i <= picked.b) a.cls += ' is-picked';
     if (t === 'ol') a.n = String(olNum) + '.';
     if (!p.vis && PLACEHOLDER[t]) { a.cls += ' is-blank'; a.ph = PLACEHOLDER[t]; }
     if (!p.vis && t === 'p') a.cls += ' ln-empty';
@@ -349,7 +353,7 @@
     const d = drawn;
     if (d && d.text === text && d.fx === fxMarks && d.sm === sentMarks && d.wm === wordMarks && d.folds === folds &&
       d.ann === ann && d.lab === labMarks && d.tidy === tidyMarks && d.openAlt === openAlt && d.openNote === openNote &&
-      d.active === activeId && d.thread === thread && d.rendered === rendered && root.childNodes.length === rendered.length) {
+      d.active === activeId && d.thread === thread && d.picked === picked && d.rendered === rendered && root.childNodes.length === rendered.length) {
       placeAids();
       return;
     }
@@ -379,8 +383,10 @@
       items[i] = a;
     }
     const touched = commit(items);
-    drawn = { text, fx: fxMarks, sm: sentMarks, wm: wordMarks, folds, active: activeId, thread, rendered, ann, lab: labMarks, tidy: tidyMarks, openAlt, openNote };
+    drawn = { text, fx: fxMarks, sm: sentMarks, wm: wordMarks, folds, active: activeId, thread, rendered, ann, lab: labMarks, tidy: tidyMarks, openAlt, openNote, picked };
     root.classList.toggle('is-empty', text === '');
+    root.classList.toggle('is-picking', !!picked);
+    if (picked) { sel = pickSel(); expectSel = { start: sel.start, end: sel.end }; }
     if (touched && document.activeElement === root) applySel();
     markCaretLine();
     placeAids();
@@ -494,6 +500,14 @@
     const s = readSel();
     if (!s) return;
     const prev = sel;
+    if (picked) {
+      const ps = pickSel();
+      if (s.start === ps.start && s.end === ps.end) return;
+      picked = null; // a click or an arrow into the text: back to editing it
+      sel = s;
+      render();
+      call('onPick', null);
+    }
     sel = s;
     if (pending && !(expectSel && expectSel.start === s.start && expectSel.end === s.end)) pending = null;
     // The caret never rests on a thread separator: step over it the way it was going.
@@ -803,7 +817,11 @@
 
   /* ---------- Changing the model ---------- */
 
-  function call(name, arg) { return typeof hooks[name] === 'function' ? hooks[name](arg) : undefined; }
+  const more = {}; // handlers other modules add (Editor.on): the block menu for picked blocks…
+  function call(name, arg) {
+    if (more[name]) for (const fn of more[name]) fn(arg);
+    return typeof hooks[name] === 'function' ? hooks[name](arg) : undefined;
+  }
 
   // Replace markdown [start, end) with insert. selAfter: a visible selection, or a function of the
   // new model that returns one.
@@ -1298,6 +1316,7 @@
       });
     }
     fxMarks = sentMarks = wordMarks = labMarks = [];
+    if (picked) picked = { a: where[a], b: where[b], anchor: picked.anchor === picked.a ? where[a] : where[b] };
     const nl = (li) => where[li];
     sel = { start: vstarts[nl(selLine)] + selCol, end: vstarts[nl(selLine2)] + selCol2, backward: false };
     if (sel.end < sel.start) sel = { start: sel.end, end: sel.end, backward: false };
@@ -1322,7 +1341,9 @@
     const md = lines.slice(a, b + 1);
     const objs = md.map((m) => ({ md: m })).concat(md.map((m) => ({ md: m })));
     const li = Math.max(a, Math.min(b, vLineOf(sel.start)));
+    const was = picked;
     commitLines(a, b, objs, { line: b + 1 + (li - a), col: Math.max(0, sel.start - vstarts[li]) }, 'edit');
+    if (was) pickLines(b + 1, b + 1 + (b - a), b + 1); // the copies stay picked, like Notion
   }
 
   function deleteLines(a, b) {
@@ -1426,6 +1447,115 @@
     input.focus();
   }
 
+
+  /* ---------- Picked blocks: whole blocks selected, like Notion ----------
+     Drag in the margin (blocks.js), Esc in the text, or a grip click picks blocks: they turn
+     blue, the caret goes, and the keys act on whole blocks. Delete or Backspace deletes them,
+     ⌘C and ⌘X copy and cut them, ↑/↓ pick the block above or below, ⇧↑/⇧↓ grow or shrink the
+     pick, ⌘⇧↑/↓ move them, ⌘D duplicates, "/" opens the block menu, Return or Esc goes back to
+     typing at the end of the last one. Typing a letter does nothing (Notion's way). The page's
+     selection still covers their text, so copy works the same as for text. */
+
+  const shown = (i) => i >= 0 && i < lines.length && !(root.children[i] && root.children[i].classList.contains('is-folded'));
+  // A closed toggle takes the lines it hides with it.
+  function withFolded(b) {
+    while (b + 1 < lines.length && root.children[b + 1] && root.children[b + 1].classList.contains('is-folded')) b++;
+    return b;
+  }
+  function pickSel() {
+    const a = Math.min(picked.a, lines.length - 1), b = Math.min(picked.b, lines.length - 1);
+    return { start: vstarts[a], end: vstarts[b] + P[b].vis.length, backward: false };
+  }
+
+  // Pick lines a..b (either order). anchor: the end that stays put while ⇧↑/⇧↓ moves the other.
+  function pickLines(a, b, anchor) {
+    if (readOnly || !root || composing) return false;
+    a = Math.max(0, Math.min(a, lines.length - 1));
+    b = Math.max(0, Math.min(b, lines.length - 1));
+    const lo = Math.min(a, b), hi = withFolded(Math.max(a, b));
+    picked = { a: lo, b: hi, anchor: anchor == null ? lo : anchor };
+    pending = null;
+    if (document.activeElement !== root) root.focus({ preventScroll: true });
+    render();
+    applySel();
+    call('onSelect');
+    call('onPick', { a: lo, b: hi });
+    return true;
+  }
+
+  // Back to typing. caret: 'end' (end of the last picked block), 'start', or 'none' (keep the
+  // page's selection as it is).
+  function unpick(caret) {
+    if (!picked) return;
+    const { a, b } = picked;
+    picked = null;
+    if (caret === 'start') sel = { start: vstarts[a], end: vstarts[a], backward: false };
+    else if (caret !== 'none') { const v = vstarts[b] + P[b].vis.length; sel = { start: v, end: v, backward: false }; }
+    expectSel = { start: sel.start, end: sel.end };
+    render();
+    if (document.activeElement === root) applySel();
+    call('onSelect');
+    call('onPick', null);
+  }
+
+  function scrollPickedIntoView(i) {
+    const el = root.children[i];
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const top = (document.querySelector('.spine') || { getBoundingClientRect: () => ({ bottom: 0 }) }).getBoundingClientRect().bottom + 12;
+    const bottom = (TDW.UI && TDW.UI.visibleBottom ? TDW.UI.visibleBottom() : window.innerHeight) - 60;
+    if (r.top < top) window.scrollBy(0, r.top - top);
+    else if (r.bottom > bottom) window.scrollBy(0, r.bottom - bottom);
+  }
+
+  function stepFrom(i, dir) {
+    let k = i + dir;
+    while (k >= 0 && k < lines.length && !shown(k)) k += dir;
+    return k >= 0 && k < lines.length ? k : -1;
+  }
+
+  // The keys while blocks are picked. Returns true when the key was ours.
+  function pickedKey(e) {
+    const mod = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+    const key = e.key;
+    const { a, b, anchor } = picked;
+    if (key === 'Escape' || (key === 'Enter' && !mod && !e.shiftKey)) { unpick('end'); return true; }
+    if ((key === 'Backspace' || key === 'Delete') && !mod && !e.altKey) {
+      if (call('canDelete') === false) { call('onBlocked'); return true; }
+      picked = null;
+      deleteLines(a, b);
+      call('onPick', null);
+      return true;
+    }
+    if ((key === 'ArrowUp' || key === 'ArrowDown') && !mod && !e.altKey) {
+      const dir = key === 'ArrowUp' ? -1 : 1;
+      if (e.shiftKey) {
+        // The far end moves; the anchor stays.
+        const far = anchor === a ? b : a;
+        const k = stepFrom(far, dir);
+        if (k < 0) return true;
+        pickLines(anchor, k, anchor);
+        scrollPickedIntoView(k);
+      } else {
+        const k = stepFrom(dir < 0 ? a : b, dir);
+        const to = k < 0 ? (dir < 0 ? a : b) : k;
+        pickLines(to, to, to);
+        scrollPickedIntoView(to);
+      }
+      return true;
+    }
+    if (key === 'Home' || key === 'End') {
+      const to = key === 'Home' ? 0 : lines.length - 1;
+      if (e.shiftKey) pickLines(anchor, to, anchor); else pickLines(to, to, to);
+      scrollPickedIntoView(to);
+      return true;
+    }
+    if (mod && String(key).toLowerCase() === 'a' && !e.shiftKey && !e.altKey) { pickLines(0, lines.length - 1, 0); return true; }
+    if (key === '/' && !mod) { call('onPickMenu', { a, b }); return true; }
+    if (key === 'Tab') return true; // no indenting yet: keep focus on the page
+    return false;
+  }
+
   /* ---------- Events ---------- */
 
   // The browser reports selection changes a moment late; read the live one before acting.
@@ -1450,6 +1580,18 @@
     if (t === 'insertCompositionText' || t === 'deleteCompositionText' || t === 'insertFromComposition') return;
     e.preventDefault();
     if (readOnly) return;
+    if (picked) {
+      // Picked blocks: deleting deletes them; typing does nothing; formatting applies to all of them.
+      if (t.startsWith('delete')) {
+        if (call('canDelete') === false) { call('onBlocked'); return; }
+        const { a, b } = picked;
+        picked = null;
+        deleteLines(a, b);
+        call('onPick', null);
+        return;
+      }
+      if (!t.startsWith('format') && !t.startsWith('history') && t !== 'insertFromPaste' && t !== 'insertFromDrop') return;
+    }
     if (t === 'historyUndo') return undo();
     if (t === 'historyRedo') return redo();
     if (t === 'formatBold') return toggleStyle(B);
@@ -1500,6 +1642,12 @@
 
   function onKeyDown(e) {
     if (e.defaultPrevented || e.isComposing) return;
+    if (picked) {
+      if (pickedKey(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      const mod0 = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+      // A letter or other plain key: nothing (it would type into a block you can't see a caret in).
+      if (!mod0 && e.key.length === 1) { e.preventDefault(); return; }
+    }
     if (lineStartBackspace(e)) return;
     const mod = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
     if (!mod) return; // formatting and block shortcuts are in keys.js (wireKeys below)
@@ -1837,6 +1985,7 @@
         if (readOnly) return;
         putClipboard(e.clipboardData, mdOfVis(sel.start, sel.end));
         if (call('canDelete') === false) { call('onBlocked'); return; }
+        if (picked) { const { a, b } = picked; picked = null; deleteLines(a, b); call('onPick', null); return; }
         editVis(sel.start, sel.end, [{ chars: [] }], 'cut');
       });
       root.addEventListener('paste', (e) => {
@@ -1845,6 +1994,16 @@
         if (readOnly) return;
         const data = fromTransfer(e.clipboardData);
         if (!data) return;
+        if (picked) {
+          // Pasted over picked blocks: the paste takes their place.
+          const { a, b } = picked;
+          picked = null;
+          call('onPick', null);
+          if (call('canDelete') === false) { call('onBlocked'); return; }
+          const objs = data.replace(/\n$/, '').split('\n').map((m) => ({ md: m }));
+          commitLines(a, b, objs, { line: a + objs.length - 1, col: 1e9 }, 'paste');
+          return;
+        }
         // A link pasted over a selection links it, like Notion.
         if (sel.end > sel.start && /^https?:\/\/\S+$/.test(data.trim()) && vLineOf(sel.start) === vLineOf(sel.end)) {
           const i = vLineOf(sel.start), a = sel.start - vstarts[i], b = sel.end - vstarts[i];
@@ -1908,6 +2067,7 @@
       render();
     },
     setText(t, opts) {
+      picked = null;
       setModel(String(t || ''));
       const v = opts && opts.caret != null ? mdToVis(opts.caret) : vlength();
       sel = { start: v, end: v, backward: false };
@@ -2012,7 +2172,12 @@
     },
     blockIndexOf(el) { const e = lineEl(el); return e ? Array.prototype.indexOf.call(root.children, e) : -1; },
     lineOfIndex(m) { return lineOf(Math.max(0, Math.min(m, text.length))); },
-    selLines() { syncSel(); return linesInSel(); },
+    selLines() { syncSel(); return picked ? [picked.a, picked.b] : linesInSel(); },
+    // Blocks selected as blocks: { a, b } (lines), or null.
+    picked() { return picked ? { a: picked.a, b: picked.b } : null; },
+    pick(a, b, anchor) { return pickLines(a, b, anchor); },
+    unpick(caret) { unpick(caret); },
+    on(name, fn) { (more[name] = more[name] || []).push(fn); },
     caretLine() { return vLineOf(sel.end); },
     caretCol() { return sel.end - vstarts[vLineOf(sel.end)]; },
     moveBlocks(a, b, to) { return moveLines(a, b, to); },
@@ -2080,6 +2245,7 @@
     isComposing() { return composing; },
     setReadOnly(on) {
       readOnly = !!on;
+      if (on && picked) { picked = null; render(); }
       root.contentEditable = on ? 'false' : 'true';
     },
     setPlaceholder(s) { root.dataset.placeholder = s; },
