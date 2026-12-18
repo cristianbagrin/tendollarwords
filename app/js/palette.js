@@ -22,6 +22,7 @@
   function commands() {
     const st = app().state;
     const d = st.draft;
+    const parent = d && d.parentId ? TDW.Store.getDraft(d.parentId) : null;
     const lens = st.mode === 'edit';
     const nb = app().backspaceOff(d);
     const fmt = d ? Formats.get(d.format).key : 'basic';
@@ -31,11 +32,15 @@
       { group: 'Draft', label: 'New draft', icon: 'newDoc', keys: K('newDraft'), run: () => TDW.Dialogs.newDraft(), words: 'create blank start' },
       { group: 'Draft', label: 'Drafts', icon: 'drafts', keys: K('drafts'), run: () => TDW.Drafts.open({ tab: 'drafts' }), words: 'switch open list find sidebar projects' },
       { group: 'Draft', label: 'Properties', icon: 'sliders', run: () => TDW.Drafts.openProps(d), words: 'status date tags title project format' },
-      d ? { group: 'Draft', label: 'New part', icon: 'plus', run: () => TDW.Project.newPart(d.id), words: 'chapter section project book subpage' } : null,
-      d ? { group: 'Draft', label: 'Move to…', icon: 'turn', run: () => TDW.Drafts.moveTo(d, document.getElementById('spine-title')), words: 'project book chapter into parent' } : null,
-      d && TDW.Store.children(d.id).length ? { group: 'Draft', label: 'Read as one', icon: 'book', run: () => TDW.Project.read(d.id), words: 'manuscript book whole project export copy markdown' } : null,
       { group: 'Draft', label: 'Budget and word count', icon: 'dollar', run: () => TDW.Spine.openTally(), words: 'money spend words characters reading time grade' },
       { group: 'Draft', label: 'No backspace', icon: 'backspace', state: nb ? 'On' : 'Off', on: nb, run: () => app().setBackspaceOff(!nb), words: 'delete forward only write' },
+      d ? { group: 'Project', label: 'New part', icon: 'plus', desc: 'A chapter of this draft', run: () => TDW.Project.newPart(d.id), words: 'chapter section project book subpage page' } : null,
+      parent ? { group: 'Project', label: 'Next part of “' + TDW.Project.nameOf(parent) + '”', icon: 'plus', desc: 'Right after this one', run: () => TDW.Project.newPart(parent.id, '', { after: d.id }), words: 'new next chapter section sibling project book' } : null,
+      d && TDW.Project.chosenBlocks() ? { group: 'Project', label: 'Turn into a new part', icon: 'turn', desc: 'The selected blocks leave this page for a part of it', run: () => { const c = TDW.Project.chosenBlocks(); if (c) TDW.Project.blocksToPart(c.a, c.b); }, words: 'split selection blocks chapter page subpage move out extract' } : null,
+      d && TDW.Project.chosenBlocks() ? { group: 'Project', label: 'Move the selected blocks to…', icon: 'turn', desc: 'The end of another draft', run: () => { const c = TDW.Project.chosenBlocks(); if (c) TDW.Project.blocksToDraft(c.a, c.b); }, words: 'move send blocks selection another draft chapter part' } : null,
+      d ? { group: 'Project', label: 'Move to a project…', icon: 'turn', run: () => TDW.Drafts.moveTo(d, document.getElementById('spine-title')), words: 'move to add put into part of project book chapter parent' } : null,
+      parent ? { group: 'Project', label: 'Open “' + TDW.Project.nameOf(parent) + '”', icon: 'book', desc: 'The project this is part of', run: () => app().openDraft(parent.id), words: 'go up parent project book back' } : null,
+      d && TDW.Store.children(d.id).length ? { group: 'Project', label: 'Read as one', icon: 'book', run: () => TDW.Project.read(d.id), words: 'manuscript book whole project export copy markdown' } : null,
       { group: 'Ideas', label: 'Catch an idea', icon: 'idea', keys: K('idea'), run: () => TDW.Ideas.capture(), words: 'new idea note capture inbox' },
       { group: 'Ideas', label: 'Ideas', icon: 'idea', run: () => TDW.Drafts.open({ tab: 'ideas' }), words: 'list inbox captured' },
 
@@ -243,7 +248,7 @@
     TDW.Keys.on('palette', () => {
       if (dlg.open) { UI.dismiss(dlg); return; }
       if (document.querySelector('dialog[open]:modal')) return false;
-      if (document.activeElement === Editor.rootEl() && hasSelection()) return false; // the editor links them
+      if (document.activeElement === Editor.rootEl() && hasSelection() && !Editor.picked()) return false; // the editor links them (picked blocks: the palette)
       open();
     });
     TDW.Keys.on('lab', () => open({ page: 'lab' }));

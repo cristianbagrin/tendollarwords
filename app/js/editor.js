@@ -1684,7 +1684,7 @@
     if (key === 'z' && !e.shiftKey && !e.altKey) undo();
     else if ((key === 'z' && e.shiftKey) || (key === 'y' && !IS_MAC)) redo();
     else if (readOnly) done = false;
-    else if (key === 'k' && !e.altKey && !e.shiftKey) linkPrompt();
+    else if (key === 'k' && !e.altKey && !e.shiftKey && !picked) linkPrompt(); // picked blocks: ⌘K is the palette
     else if (key === 'enter' && e.shiftKey) { const i = vLineOf(sel.start); if (P[i].blk.type === 'toggle') toggleFold(i); else toggleTodo(i); }
     else done = false;
     if (done) e.preventDefault();
@@ -2027,6 +2027,13 @@
           return;
         }
         if (sel.end > sel.start && call('canDelete') === false) { call('onBlocked'); return; }
+        // A bare address pasted on its own comes in as a link, like Notion (⌘K changes or removes it).
+        const url = data.trim();
+        if (sel.end === sel.start && /^https?:\/\/\S+$/.test(url) && P[vLineOf(sel.start)].blk.type !== 'opaque') {
+          const st = styleAt(sel.start);
+          editVis(sel.start, sel.end, [{ chars: charsOf(url, { f: st.f, link: url }) }], 'paste', url);
+          return;
+        }
         insertText(data, 'paste');
       });
       root.addEventListener('dragstart', (e) => e.preventDefault());

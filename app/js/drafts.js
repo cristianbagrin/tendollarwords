@@ -149,7 +149,7 @@
     menu(anchor, [
       { label: 'Properties', value: 'props', icon: 'sliders' },
       { label: 'New part', value: 'part', icon: 'plus' },
-      { label: 'Move to…', value: 'move', icon: 'turn' },
+      { label: 'Move to a project…', value: 'move', icon: 'turn' },
       kids ? { label: 'Read as one', value: 'read', icon: 'book' } : null,
       { type: 'sep' },
       { label: kids ? 'Delete with its parts' : 'Delete', value: 'delete', icon: 'trash', danger: true }

@@ -211,6 +211,8 @@
 
   // Other modules add items for picked blocks here: { label, value, run(a, b) }.
   const extraItems = [];
+  // …and items for the "/" menu: { label, icon, hint, words, group, run(line) }.
+  const extraSlash = [];
 
   // At the first picked block's left edge, for a menu opened from the keyboard: a real (empty)
   // element, so the menu treats it like any button it opens from.
@@ -286,6 +288,7 @@
     list.push({ kind: 'ai', label: 'Ask AI', icon: '✦', hint: 'about this block', words: 'ask ai write rewrite help claude gemini talk', group: 'AI' });
     list.push({ kind: 'alts', label: 'Alternatives', icon: 'A/B', hint: 'other versions', words: 'alternatives alts ab a/b versions variations options', group: 'AI' });
     list.push({ kind: 'note', label: 'Note', icon: '✎', hint: 'for future you', words: 'note comment todo reminder memo', group: 'Notes' });
+    for (const x of extraSlash) list.push(Object.assign({ kind: 'extra' }, x, { words: (x.label + ' ' + (x.words || '')).toLowerCase() }));
     for (const c of (TDW.Notes && TDW.Notes.palette()) || []) {
       list.push({ kind: 'color', color: c.value, label: c.label, icon: 'A', swatch: c.value, words: (c.label + ' color colour highlight').toLowerCase(), group: 'Color', hidden: true });
     }
@@ -403,6 +406,8 @@
       TDW.Alts && TDW.Alts.open('paragraph');
     } else if (x.kind === 'color') {
       TDW.Notes && TDW.Notes.colorBlock(line, x.color);
+    } else if (x.kind === 'extra') {
+      x.run(line);
     }
   }
 
@@ -589,7 +594,16 @@
     window.addEventListener('keydown', onEscapeFirst, true);
     window.addEventListener('keydown', onEscape);
     Editor.on('onPickMenu', ({ a, b }) => openBlockMenu(a, b, anchorAt(a)));
-    Editor.on('onPick', (pk) => { if (pk) { hide(); closeSlash(); } });
+    // A screen reader hears what was picked (the blue wash is all a sighted writer needs).
+    const said = UI.el('div', { class: 'sr-only', 'aria-live': 'polite' });
+    document.body.append(said);
+    let lastSaid = '';
+    Editor.on('onPick', (pk) => {
+      if (pk) { hide(); closeSlash(); }
+      const n = pk ? pk.b - pk.a + 1 : 0;
+      const msg = n ? (n === 1 ? '1 block selected' : n + ' blocks selected') + '. Delete, copy, or press slash for actions; Escape to type.' : '';
+      if (msg !== lastSaid) { said.textContent = msg; lastSaid = msg; }
+    });
     root().addEventListener('keydown', () => hide());
     root().addEventListener('blur', () => setTimeout(() => { if (slash && document.activeElement !== root()) closeSlash(); }, 0));
     document.addEventListener('pointerdown', (e) => {
@@ -608,6 +622,7 @@
     TYPES, openSlash, closeSlash, openBlockMenu,
     // For picked blocks' menu: addMenuItem({ label, run(a, b) }) (Projects: "Turn into a new part").
     addMenuItem(x) { extraItems.push(x); },
+    addSlashItem(x) { extraSlash.push(x); },
     isSlashOpen: () => !!slash
   };
 })();
