@@ -1658,12 +1658,12 @@
       // Like Notion: the block first, then everything.
       const i = vLineOf(sel.start);
       const a = vstarts[i], b = vstarts[i] + P[i].vis.length;
-      if (vLineOf(sel.end) === i && P[i].vis && !(sel.start === a && sel.end === b)) {
-        e.preventDefault();
-        sel = { start: a, end: b, backward: false };
-        applySel();
-        call('onSelect');
-      }
+      e.preventDefault();
+      // An empty line, or the block already selected: everything (the browser's own select-all
+      // sometimes leaves the selection where it was).
+      sel = vLineOf(sel.end) === i && P[i].vis && !(sel.start === a && sel.end === b) ? { start: a, end: b, backward: false } : { start: 0, end: vlength(), backward: false };
+      applySel();
+      call('onSelect');
       return;
     }
     if (key === 'z' && !e.shiftKey && !e.altKey) undo();
