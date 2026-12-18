@@ -196,6 +196,7 @@ export function annotate(doc) {
 /** What may go into a page: no scripts, frames, forms or event handlers. */
 export function clean(s) {
   return String(s)
+    .replace(/<\s*(script|style|iframe|object|embed|textarea)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '') // with what's inside
     .replace(/<\s*\/?\s*(script|style|iframe|object|embed|form|input|textarea|select|button|meta|link|base)\b[^>]*>/gi, '')
     .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/javascript:/gi, '');

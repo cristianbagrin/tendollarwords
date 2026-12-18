@@ -187,3 +187,18 @@ test("another account signing in here doesn't get the last one's drafts uploaded
   assert.ok(bo.Store.getDraft(bos.id), "Bo's own draft syncs");
   assert.equal(bo.Store.getDraft(mine.id), null, "Ana's draft stayed out of Bo's account");
 });
+
+test('a tombstone from a device with a clock far behind waits 30 days here before going for good', async (t) => {
+  const { a, b } = await pair(t);
+  const d = a.Store.create({ text: 'Keep me a while' });
+  await a.sync(); await b.sync();
+  // The laptop's clock runs 40 days behind (its own Date, in its own realm).
+  const ADate = Object.getPrototypeOf(a.TDW).constructor.constructor('return Date')();
+  const realNow = ADate.now;
+  ADate.now = () => realNow() - 40 * 24 * 3600e3;
+  t.after(() => { ADate.now = realNow; });
+  a.Store.deleteDraft(d.id);
+  await a.sync(); await a.sync(); // by its own clock the tombstone is new: it keeps it
+  await b.sync(); await b.sync();
+  assert.ok(b.Store.getAny(d.id), 'still in Deleted on the phone, so Undo works');
+});
