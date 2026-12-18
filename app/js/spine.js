@@ -202,5 +202,5 @@
     onScroll();
   }
 
-  TDW.Spine = { init, render, renderSync, refund, setSaveError, nudgeBackspace, openTally, tally, countLine, charsOf };
+  TDW.Spine = { PRESETS, PRESET_NOTE, init, render, renderSync, refund, setSaveError, nudgeBackspace, openTally, tally, countLine, charsOf };
 })();

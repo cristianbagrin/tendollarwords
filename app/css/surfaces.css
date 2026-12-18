@@ -169,6 +169,9 @@ html[data-drafts="pinned"] .dr-foot { border-top-color: transparent; }
 .dr-more { flex: none; display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--ink-3); opacity: 0; transition: opacity 100ms ease; }
 .dr-row:focus-within .dr-more, .dr-more[aria-expanded="true"], .idea-row .dr-more { opacity: 1; }
 .dr-props { display: flex; flex-wrap: wrap; gap: 4px; margin: 1px 0 1px 24px; }
+.dr-list.is-flat .dr-twisty.is-leaf { display: none; }
+.dr-list.is-flat .dr-row { padding-left: 6px; }
+.dr-list.is-flat .dr-props { margin-left: 0; }
 .dr-row.is-part { padding-top: 2px; padding-bottom: 2px; }
 .dr-dot { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; transition: background-color 120ms ease, transform var(--press-t) ease-out; }
 .dr-dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
@@ -312,6 +315,8 @@ html.is-dragging-draft, html.is-dragging-draft * { cursor: grabbing !important; 
   .dr-dot { width: 32px; height: 32px; }
   .dr-row.is-part { padding-top: 4px; padding-bottom: 4px; }
   .dr-props { margin-left: 32px; }
+  .dr-list.is-flat .dr-row { padding-left: 10px; }
+  .dr-list.is-flat .dr-props { margin-left: 0; }
   .chip { height: 26px; font-size: 12.5px; }
   .dr-group { height: 32px; font-size: 13px; }
   .idea-text { font-size: 16.5px; }

@@ -83,6 +83,15 @@ dialog.settings:focus-visible { outline: none; }
 .st-group > .st-go:only-child { border-radius: var(--r); }
 .st-go:active { background: var(--press); }
 .st-go.is-danger { color: var(--red); }
+/* Budget chips under the stepper, the row's full width. */
+.st-row.has-presets { padding-bottom: 14px; }
+.st-presets { flex: 1 0 100%; }
+/* A switch row flips from anywhere on it; on touch it shows the press like a row that goes somewhere. */
+.st-row.is-switch { transition: background-color 120ms ease; -webkit-tap-highlight-color: transparent; }
+.st-group > .st-row.is-switch:first-child { border-radius: var(--r) var(--r) 0 0; }
+.st-group > .st-row.is-switch:last-child { border-radius: 0 0 var(--r) var(--r); }
+.st-group > .st-row.is-switch:only-child { border-radius: var(--r); }
+@media (pointer: coarse) { .st-row.is-switch:active:not(:has(.help:active)) { background: var(--press); } }
 .st-go:disabled { opacity: .5; }
 .st-go-label { flex: 1; min-width: 0; }
 .st-go > .keys, .st-go-note, .st-go-end { margin-left: auto; }

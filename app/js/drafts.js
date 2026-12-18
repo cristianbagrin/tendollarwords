@@ -275,6 +275,8 @@
       }
     }
     listEl.replaceChildren(...out);
+    // No draft has parts: drop the arrows' empty column so titles start at the edge.
+    listEl.classList.toggle('is-flat', !listEl.querySelector('.dr-twisty:not(.is-leaf)'));
     listEl.scrollTop = top;
     if (focusKey) { const again = listEl.querySelector('[data-key="' + CSS.escape(focusKey) + '"]'); if (again) again.focus({ preventScroll: true }); }
   }
