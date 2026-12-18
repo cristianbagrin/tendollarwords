@@ -7,7 +7,7 @@
   const { Engine, Editor, UI, Store, Sound, Dialogs, Spell, Formats, Marks } = TDW;
   const opt = (name) => TDW[name] || null;
 
-  const APP_VERSION = '5.0.11';
+  const APP_VERSION = '5.0.12';
   const SAMPLE_TEXT = [
     'Every word you type costs ten dollars. That sounds harsh, but it is really the fastest way to learn to cut.',
     'Most people write long sentences because they are afraid that short ones will make them look simple to readers.',
@@ -77,6 +77,7 @@
       Editor.render();
       requestAnimationFrame(() => { each((m) => m.onLayout && m.onLayout()); });
     }
+    if (Object.keys(patch).some((k) => k.startsWith('companion') && k !== 'companionLog') && opt('Companion')) TDW.Companion.onSettings();
     if ('highlights' in patch || 'fixHighlights' in patch) { Editor.setHidden(hiddenTypes()); if (state.mode === 'edit') refresh(); }
   }
 
@@ -91,6 +92,7 @@
     Editor.setHidden(hiddenTypes());
     updateBackspace();
     if (opt('Bench')) TDW.Bench.render();
+    if (opt('Companion')) TDW.Companion.onSettings();
     if (state.mode === 'edit') refresh();
     else Editor.render();
   }
@@ -376,7 +378,7 @@
   }
 
   // Every module the app hands the open draft to, in the order they set up.
-  const MODULES = ['Spine', 'Margin', 'Review', 'Alts', 'Menu', 'Overflow', 'Lab', 'Challenges', 'Desk', 'Blocks', 'Bubble', 'Notes', 'Links', 'Bench', 'Palette', 'Project', 'Ideas'];
+  const MODULES = ['Spine', 'Margin', 'Review', 'Alts', 'Menu', 'Overflow', 'Lab', 'Challenges', 'Desk', 'Blocks', 'Bubble', 'Notes', 'Links', 'Bench', 'Palette', 'Project', 'Ideas', 'Companion'];
   function each(fn) { for (const n of MODULES) { const m = opt(n); if (m) try { fn(m); } catch (e) { console.error(n, e); } } }
   function spine(fn, arg) { const s = opt('Spine'); if (s && s[fn]) s[fn](arg); }
 
