@@ -77,8 +77,15 @@
       el('div', { class: 'st-lab' }, el(id ? 'label' : 'span', { for: id, text: label }), opts.help ? help(opts.help, 'About ' + label.toLowerCase()) : null),
       control ? el('div', { class: 'st-ctl' }, control) : null);
   }
+  // The whole row flips the switch, as on a phone's own Settings; the "?" and other controls keep their own taps.
   function switchRow(label, checked, onChange, helpText) {
-    return row(label, toggle({ checked, onChange, id: rid() }), { help: helpText });
+    const sw = toggle({ checked, onChange, id: rid() });
+    const r = row(label, sw, { help: helpText, class: 'is-switch' });
+    r.addEventListener('click', (e) => {
+      if (e.target.closest('button, a, input, label, select, textarea, .help-pop')) return;
+      sw.click();
+    });
+    return r;
   }
   // A row that goes somewhere or does one thing.
   function goRow(label, onclick, o) {
@@ -122,6 +129,7 @@
     show();
     const box = el('div', { class: 'st-stepper' }, minus, el('label', { class: 'st-step-val', for: id }, prefixEl, input, o.unit ? el('span', { class: 'st-step-unit', text: o.unit }) : null), plus);
     box.id = id; // so the row's name labels the field
+    box.set = set;
     return box;
   }
 
@@ -340,14 +348,32 @@
   }
 
   /* ---------- Writing ---------- */
+  // The default budget: − amount + for any sum, and the draft popover's chips (None first) one tap away.
+  function budgetRow(value) {
+    const S = TDW.Spine || {};
+    const money = (n) => '$' + n.toLocaleString('en-US');
+    let chips = [];
+    const mark = (n) => chips.forEach((c) => { const on = Number(c.dataset.v) === n; c.classList.toggle('is-on', on); c.setAttribute('aria-pressed', String(on)); });
+    const step = stepper({ label: 'Budget for new drafts', value, min: 0, max: 100000, step: 100, prefix: '$', zero: 'None',
+      format: (n) => n.toLocaleString('en-US'), parse: (t) => Math.round(Number(t) / 10) * 10,
+      down: (n) => (n > 100 ? Math.ceil(n / 100) * 100 - 100 : n - 10), up: (n) => (n >= 100 ? Math.floor(n / 100) * 100 + 100 : n + 10),
+      onChange: (n) => { mark(n); update({ defaultBudget: n }); } });
+    chips = [0].concat(S.PRESETS || []).map((v) => el('button', {
+      type: 'button', class: 'preset', 'data-v': String(v), text: v ? money(v) : 'None',
+      'aria-label': v ? money(v) + (S.PRESET_NOTE && S.PRESET_NOTE[v] ? ', ' + S.PRESET_NOTE[v] : '') : 'No budget: just count what the words cost',
+      onclick: () => step.set(v)
+    }));
+    mark(value);
+    const r = row('Budget for new drafts', step,
+      { help: ['For Basic drafts. LinkedIn starts at $2,000, X at $500, Threads at $800, Substack at $8,000.', 'None: new drafts just count what their words cost, with no limit.', 'Each draft keeps its own: click the spend in the top right to change it.'], class: 'has-presets' });
+    r.append(el('div', { class: 'presets st-presets', role: 'group', 'aria-label': 'Budgets' }, chips));
+    return r;
+  }
+
   function writingSection(s) {
     return [
       group(
-        row('Budget for new drafts', stepper({ label: 'Budget for new drafts', value: Number(s.defaultBudget) || 0, min: 0, max: 100000, step: 100, prefix: '$', zero: 'None',
-          format: (n) => n.toLocaleString('en-US'), parse: (t) => Math.round(Number(t) / 10) * 10,
-          down: (n) => (n > 100 ? Math.ceil(n / 100) * 100 - 100 : n - 10), up: (n) => (n >= 100 ? Math.floor(n / 100) * 100 + 100 : n + 10),
-          onChange: (n) => update({ defaultBudget: n }) }),
-        { help: ['For Basic drafts. LinkedIn starts at $2,000, X at $500, Threads at $800, Substack at $8,000.', 'None: new drafts just count what their words cost, with no limit. Press − at $10 to get there.', 'Each draft keeps its own: click the spend in the top right to change it.'] }),
+        budgetRow(Number(s.defaultBudget) || 0),
         row('New drafts use', segmented({ label: 'New drafts use', value: TDW.Formats.get(s.defaultFormat).key, options: TDW.Formats.LIST.map((f) => ({ value: f.key, label: f.label })), onChange: (v) => update({ defaultFormat: v }) }), { class: 'has-seg' })),
       group(
         switchRow('No backspace when a draft is tagged “no backspace”', !!s.noBackspace, (on) => update({ noBackspace: on }),
