@@ -19,3 +19,4 @@ require('./items-sync.test.mjs');
 require('./project.test.js');
 require('./version.test.js');
 require('./sync-safety.test.mjs');
+require('./site.test.mjs');

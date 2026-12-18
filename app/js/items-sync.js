@@ -235,11 +235,19 @@
      was full), the record also keeps the hashes of the copy that is in storage, so after a reload
      that stale copy is recognized and fetched over, not pushed as a change. */
   let diskFull = false;
-  function record(id, k, r, h) {
-    if (!Store.isUnsaved(id)) { Store.setSyncMeta(id, { k, r, h }); return; }
-    diskFull = true;
-    const disk = Store.stored(id);
-    Store.setSyncMeta(id, { k, r, h, disk: disk ? hashes(fieldsOf(disk)) : {} });
+  function record(id, k, r, h, fromServer) {
+    // A tombstone from another device also keeps when this browser first saw it: the 30 days before
+    // it goes for good count from then, not from a deletedAt that device's wrong clock may have written.
+    const d = Store.getAny(id);
+    const prev = Store.getSyncMeta(id);
+    const seen = d && d.deletedAt ? (prev && prev.seen) || (fromServer ? Date.now() : undefined) : undefined;
+    const m = { k, r, h, seen };
+    if (Store.isUnsaved(id)) {
+      diskFull = true;
+      const disk = Store.stored(id);
+      m.disk = disk ? hashes(fieldsOf(disk)) : {};
+    }
+    Store.setSyncMeta(id, m);
   }
 
   function withApplying(fn) {
@@ -277,7 +285,7 @@
         if (id < twin.id) {
           d = adoptTwin(twin, id, remote, obj.at);
           plan.retire.push(twin.id);
-          record(id, k, rec.rev, hashes(remote));
+          record(id, k, rec.rev, hashes(remote), true);
           return d;
         }
         plan.purge.push({ k, r: rec.rev, id, into: twin.id, remote, at: obj.at });
@@ -286,7 +294,7 @@
     }
     if (!d) {
       d = withApplying(() => Store.adopt(toItem(id, remote, { updatedAt: Number(obj.at) || Date.now() })));
-      record(id, k, rec.rev, hashes(remote));
+      record(id, k, rec.rev, hashes(remote), true);
       if (!d.deletedAt) call('onList');
       return d;
     }
@@ -297,7 +305,7 @@
     if (!Vault.same(m.fields, local)) {
       withApplying(() => Store.adopt(toItem(id, m.fields, Object.assign({}, d, { updatedAt: Math.max(d.updatedAt, Number(obj.at) || 0) }))));
     }
-    record(id, k, rec.rev, hashes(remote));
+    record(id, k, rec.rev, hashes(remote), true);
     tell(before, d, wasLive);
     return d;
   }
@@ -466,6 +474,7 @@
     for (const d of Store.allItems()) {
       if (!d.deletedAt || d.deletedAt > cut) continue;
       const meta = Store.getSyncMeta(d.id);
+      if (meta && meta.seen > cut) continue; // seen deleted here less than 30 days ago
       if (!meta) { Store.forget(d.id); continue; }
       if (!meta.h || !sameHashes(hashes(fieldsOf(d)), meta.h)) continue; // not synced yet
       try {
