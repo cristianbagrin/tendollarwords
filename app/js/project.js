@@ -268,19 +268,114 @@
     totalEl.textContent = money(projectWords(d.id) * 10) + ' in all';
   }
 
-  // A new part at the end of `parentId`, opened.
-  function newPart(parentId, text) {
+  /* A new part of `parentId`, opened: at the end, or right after the part `o.after` (the next
+     chapter while you're writing one). */
+  function newPart(parentId, text, o) {
     if (app().state.draft && !app().saveNow()) return null;
     const S = Store();
     const parent = S.getDraft(parentId);
     if (!parent) return null;
     const st = app().state.settings;
     const f = TDW.Formats.get(parent.format || st.defaultFormat);
-    const d = S.create({ kind: 'draft', parentId, text: text || '', format: f.key, budget: TDW.Formats.budgetOf(f, st) });
+    const sibs = S.children(parentId);
+    const at = o && o.after ? sibs.findIndex((x) => x.id === o.after) : -1;
+    const d = S.create({ kind: 'draft', parentId, text: text || '', format: f.key, budget: TDW.Formats.budgetOf(f, st), index: at >= 0 ? at + 1 : undefined });
     app().openDraft(d.id);
-    if (TDW.Drafts) TDW.Drafts.render();
+    if (TDW.Drafts) { TDW.Drafts.expand(parentId); TDW.Drafts.render(); }
     TDW.Editor.focus();
     return d;
+  }
+
+  /* Blocks of the open draft (lines a..b) become a new part of it, like Notion's "Turn into
+     page": they leave the page, the part goes last among its parts, and you stay where you were.
+     Undo puts the blocks back and the part away. */
+  function blocksToPart(a, b) {
+    const E = TDW.Editor, S = Store();
+    const d = openDraft();
+    if (!d || a == null || b < a || app().state.loading) return null;
+    const md = [];
+    for (let i = a; i <= b; i++) { const blk = E.block(i); if (blk) md.push(blk.md); }
+    const text = md.join('\n').replace(/^\s+|\s+$/g, '');
+    if (!text) { TDW.UI.toast('Those blocks are empty.'); return null; }
+    if (!app().saveNow()) return null;
+    const st = app().state.settings;
+    const f = TDW.Formats.get(d.format || st.defaultFormat);
+    const part = S.create({ kind: 'draft', parentId: d.id, text, format: f.key, budget: d.budget === undefined ? TDW.Formats.budgetOf(f, st) : d.budget });
+    E.deleteBlocks(a, b);
+    if (E.picked()) E.unpick();
+    app().saveNow();
+    forget();
+    renderParts();
+    if (TDW.Drafts) { TDW.Drafts.expand(d.id); TDW.Drafts.render(); }
+    const after = E.getText();
+    let back = false;
+    const undo = () => {
+      if (back) return false;
+      back = true;
+      S.remove(part.id);
+      if (openDraft() === d && E.getText() === after) E.undo(); // the page as it was, notes and colors too
+      else if (openDraft() === d) { E.setCaret(E.getText().length); E.insertMd('\n' + text); }
+      else S.update(d.id, { text: d.text.replace(/\s+$/, '') + '\n' + text });
+      app().saveNow();
+      forget();
+      renderParts();
+      if (TDW.Drafts) TDW.Drafts.render();
+    };
+    TDW.UI.toast('Now a part: “' + nameOf(part) + '”', { label: 'Undo', run: undo });
+    // ⌘Z takes it back too (a moment later than the edit, so it goes first).
+    setTimeout(() => app().did('turned into a part', undo, d.id), 2);
+    return part;
+  }
+
+  /* Blocks of the open draft go to the end of another draft (a chapter they belong in), picked
+     from the project picker. Undo brings them back. */
+  function blocksToDraft(a, b) {
+    const E = TDW.Editor, S = Store();
+    const d = openDraft();
+    if (!d || a == null || b < a || app().state.loading) return;
+    const md = [];
+    for (let i = a; i <= b; i++) { const blk = E.block(i); if (blk) md.push(blk.md); }
+    const text = md.join('\n').replace(/^\s+|\s+$/g, '');
+    if (!text) { TDW.UI.toast('Those blocks are empty.'); return; }
+    const n = b - a + 1;
+    TDW.Drafts.pick(document.getElementById('spine-title'), { title: 'Move ' + (n === 1 ? 'this block' : n + ' blocks') + ' to…', exclude: d.id }, (target) => {
+      if (!target || !S.getDraft(target.id) || !app().saveNow()) return;
+      const was = target.text;
+      const joined = was.replace(/\s+$/, '') + (was.trim() ? '\n' : '') + text;
+      S.update(target.id, { text: joined });
+      if (S.getDraft(d.id) && openDraft() === d) { E.deleteBlocks(a, b); if (E.picked()) E.unpick(); }
+      app().saveNow();
+      forget();
+      renderParts();
+      if (TDW.Drafts) TDW.Drafts.render();
+      const after = E.getText();
+      let back = false;
+      const undo = () => {
+        if (back) return false;
+        back = true;
+        const t = S.getDraft(target.id);
+        if (t && t.text === joined) S.update(target.id, { text: was });
+        if (openDraft() === d && E.getText() === after) E.undo();
+        else if (openDraft() === d) { E.setCaret(E.getText().length); E.insertMd('\n' + text); }
+        app().saveNow();
+        forget();
+        renderParts();
+        if (TDW.Drafts) TDW.Drafts.render();
+      };
+      TDW.UI.toast('Moved to “' + nameOf(target) + '”', { label: 'Undo', run: undo });
+      setTimeout(() => app().did('moved blocks', undo, d.id), 2);
+    });
+  }
+
+  // The blocks a command acts on: the picked ones, else the lines the selection touches.
+  function chosenBlocks() {
+    const E = TDW.Editor;
+    const pk = E.picked();
+    if (pk) return pk;
+    const s = E.getSelection();
+    if (s.end <= s.start) return null;
+    const [a, b] = E.selLines();
+    return { a, b };
   }
 
   /* ---------- Read as one ---------- */
@@ -358,6 +453,15 @@
     if (!TDW.icons.book) {
       TDW.icons.book = '<svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4.2C6.6 3 4.6 2.7 2.5 3v9.3c2.1-.3 4.1 0 5.5 1.2 1.4-1.2 3.4-1.5 5.5-1.2V3c-2.1-.3-4.1 0-5.5 1.2z"/><path d="M8 4.2v9.3"/></svg>';
     }
+    if (TDW.Blocks && TDW.Blocks.addMenuItem) {
+      TDW.Blocks.addMenuItem({ label: 'Turn into a new part', run: (a, b) => blocksToPart(a, b) });
+      TDW.Blocks.addMenuItem({ label: 'Move to another draft…', run: (a, b) => blocksToDraft(a, b) });
+    }
+    if (TDW.Blocks && TDW.Blocks.addSlashItem) {
+      TDW.Blocks.addSlashItem({ label: 'New part', icon: '+', hint: 'a chapter of this draft', words: 'new part chapter section page subpage project book', group: 'Project', run: () => { const d = openDraft(); if (d) newPart(d.id); } });
+      TDW.Blocks.addSlashItem({ label: 'Turn into a new part', icon: '↳', hint: 'this block', words: 'turn into part page chapter subpage split move out', group: 'Project', run: (line) => { if (TDW.Editor.block(line) && TDW.Editor.block(line).vis.trim()) blocksToPart(line, line); else TDW.UI.toast('Write something first, or pick the blocks to move.'); } });
+      TDW.Blocks.addSlashItem({ label: 'Move to a project', icon: '→', hint: 'this draft', words: 'move to project book parent put into add part of', group: 'Project', run: () => { const d = openDraft(); if (d && TDW.Drafts) TDW.Drafts.moveTo(d, document.getElementById('spine-title')); } });
+    }
     partsEl = $('parts');
     if (!partsEl) return;
     // The page's own clicks (a caret at the end) stay out of the parts.
@@ -370,6 +474,6 @@
     passes, groups, compareBy, monthKey, STATUS_LABEL, STATUS_ORDER,
     // The app hands it the open draft like any module.
     init, load: renderParts, reload: renderParts, onText: drawTotal,
-    render: renderParts, read, newPart, projectWords, forget
+    render: renderParts, read, newPart, blocksToPart, blocksToDraft, chosenBlocks, projectWords, forget
   };
 })();

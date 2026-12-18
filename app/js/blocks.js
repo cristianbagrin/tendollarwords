@@ -211,6 +211,8 @@
 
   // Other modules add items for picked blocks here: { label, value, run(a, b) }.
   const extraItems = [];
+  // …and items for the "/" menu: { label, icon, hint, words, group, run(line) }.
+  const extraSlash = [];
 
   // At the first picked block's left edge, for a menu opened from the keyboard: a real (empty)
   // element, so the menu treats it like any button it opens from.
@@ -286,6 +288,7 @@
     list.push({ kind: 'ai', label: 'Ask AI', icon: '✦', hint: 'about this block', words: 'ask ai write rewrite help claude gemini talk', group: 'AI' });
     list.push({ kind: 'alts', label: 'Alternatives', icon: 'A/B', hint: 'other versions', words: 'alternatives alts ab a/b versions variations options', group: 'AI' });
     list.push({ kind: 'note', label: 'Note', icon: '✎', hint: 'for future you', words: 'note comment todo reminder memo', group: 'Notes' });
+    for (const x of extraSlash) list.push(Object.assign({ kind: 'extra' }, x, { words: (x.label + ' ' + (x.words || '')).toLowerCase() }));
     for (const c of (TDW.Notes && TDW.Notes.palette()) || []) {
       list.push({ kind: 'color', color: c.value, label: c.label, icon: 'A', swatch: c.value, words: (c.label + ' color colour highlight').toLowerCase(), group: 'Color', hidden: true });
     }
@@ -403,6 +406,8 @@
       TDW.Alts && TDW.Alts.open('paragraph');
     } else if (x.kind === 'color') {
       TDW.Notes && TDW.Notes.colorBlock(line, x.color);
+    } else if (x.kind === 'extra') {
+      x.run(line);
     }
   }
 
@@ -617,6 +622,7 @@
     TYPES, openSlash, closeSlash, openBlockMenu,
     // For picked blocks' menu: addMenuItem({ label, run(a, b) }) (Projects: "Turn into a new part").
     addMenuItem(x) { extraItems.push(x); },
+    addSlashItem(x) { extraSlash.push(x); },
     isSlashOpen: () => !!slash
   };
 })();
