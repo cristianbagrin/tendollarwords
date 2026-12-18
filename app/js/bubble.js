@@ -51,9 +51,14 @@
       { label: 'Link', value: 'link', keys: '⌘K' },
       { type: 'sep' },
       { label: 'Color', value: 'color', keys: K.combo('highlight') },
-      { label: 'Turn into', value: 'turn' }
+      { label: 'Turn into', value: 'turn' },
+      // On a phone there is no grip to drag: the paragraphs the selection touches move from here.
+      { type: 'sep' },
+      { label: 'Move up', value: 'up', keys: K.combo('moveUp') },
+      { label: 'Move down', value: 'down', keys: K.combo('moveDown') }
     ], (it) => {
       const v = it.value;
+      if (v === 'up' || v === 'down') { Editor.moveSelBlocks(v === 'up' ? -1 : 1); later(); return false; }
       if (v === 'color') setTimeout(() => TDW.Notes.colorMenu(b, s.start, s.end), 0);
       else if (v === 'turn') setTimeout(() => turnMenu(b), 0);
       else if (v === 'link') { hide(); Editor.link(); }
