@@ -22,7 +22,7 @@ function browser() {
   ctx.window = ctx;
   ctx.self = ctx;
   vm.createContext(ctx);
-  for (const f of ['data.js', 'inline.js', 'engine.js', 'marks.js', 'notion-map.js', 'store.js', 'project.js']) vm.runInContext(src(f), ctx, { filename: f });
+  for (const f of ['data.js', 'inline.js', 'engine.js', 'marks.js', 'store.js', 'project.js']) vm.runInContext(src(f), ctx, { filename: f });
   return { Store: ctx.TDW.Store, P: ctx.TDW.Project };
 }
 

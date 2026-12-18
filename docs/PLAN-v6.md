@@ -54,6 +54,7 @@ fixes; and improve everything else, core layout included. No limits.
 - [x] Client sync: items sync through the account (push on change, pull on focus/interval, conflicts keep both: the other version goes to Overflow), tombstones for deletes. (v5-storage)
 - [x] Import from Notion (one time, from Settings): every page with text, properties and colors; then Notion disconnects. (v5-storage; Settings → Account → Import, and a line in the sidebar while pages are missing)
 - [x] Remove Notion sync from the app (stage chip, property chips, sync dot, Notion settings). (v5-storage, v5-projects; the last Notion wording and the stage chip's CSS went in v5-review. `notion*.js` and `sync.js` stay for the import.)
+- [x] Delete the Notion code (Chris, 2026-12-17): `notion*.js`, `sync.js`, the import card and sidebar line, their tests and fake, api.notion.com in the CSP. Kept for existing data: drafts from before 5.0 still take status/date/tags from their Notion properties once (`propsToFields` in store.js, reading the old schema in `tdw.notion`), and `notionId` still merges twins in items-sync and backups. The Notion secret and leftovers leave localStorage on load and the account's `notion.*` fields are written empty. (5.0.6)
 
 ### 2. Projects
 - [x] Sidebar as a tree: projects open to their parts; drag to reorder and to move into/out of a project. (v5-projects)
@@ -66,6 +67,7 @@ fixes; and improve everything else, core layout included. No limits.
 - [x] Turn into a draft, into a part of a project, or insert into the open draft. (v5-projects)
 
 ### 4. Settings (Chinese Brain style)
+- [x] Settings on one page (Chris, 2026-12-17: "one continuous page, like Chinese Brain"): every section in one scroll, the list jumps and follows, search, Reset per section; a 92dvh sheet on a phone. Matches Chinese Brain Plus's Settings window and Money in Order's. Sidebar foot: Settings (a cogwheel), Filter, Search, Idea, New draft. (5.0.1, 5.0.5)
 - [x] Settings window: sections sidebar (Account, Writing, Review, Tidy, Look, Sound, AI, Shortcuts, About); each setting a row in a rounded group, control inside the row; "?" popovers; phone = section list that pushes in.
 - [x] Account block first-class (avatar, sync status, account.cristianbagrin.com); About with Chris's photo.
 

@@ -8,7 +8,7 @@
    holding it, or null) and order (among its siblings, lowest first). Ideas use text, tags,
    createdAt and archived. Deleting leaves a tombstone (deletedAt), so the deletion syncs and can
    be undone; getDraft and the lists skip tombstones. Drafts from before 5.0 get these fields from
-   their Notion properties the first time they load (NotionMap.propsToFields).
+   their Notion properties the first time they load (propsToFields, below).
 
    items-sync.js keeps what it last synced of each item beside it (tdw.sync.<id>). */
 (function () {
@@ -24,16 +24,16 @@
     highlights: { spelling: true, veryHard: true, hard: true, complex: true, passive: true, adverb: true, qualifier: true }
   };
   const PREFIX = 'tdw.draft.';
-  const CONFIG = 'tdw.notion';
+  const LEGACY_CONFIG = 'tdw.notion'; // read once by migrate(), for drafts from before 5.0
+  // What the Notion import and the old Notion sync kept: gone for good (the secret above all).
+  const NOTION_GONE = ['tdw.notionToken', 'tdw.notionTrash', 'tdw.notionMarks', 'tdw.notionBase', 'tdw.notionImported'];
   const PROBE = 'tdw.__probe';
-  const MARKS = 'tdw.notionMarks';
   const ACCOUNT = 'tdw.account';
   const STASH = 'tdw.accountStash';  // an old (before 4.0) account's fields, until the next sign-in
   const SYNC = 'tdw.sync.';          // per item: what items-sync.js last synced
   const SYNC_STATE = 'tdw.syncState';
   const TOMB_MS = 30 * 24 * 3600e3;
   const STATUSES = ['idea', 'drafting', 'editing', 'done'];
-  const MARK_MS = 60000;
   // Written only by sync. The open draft keeps its own text while it has unsaved typing,
   // but it still takes these, so a Notion link learned in another tab is never lost.
   const LINK_FIELDS = ['notionId', 'url', 'remoteTitle', 'contentFetchedAt', 'contentEditedAt'];
@@ -47,7 +47,6 @@
   let memoryOnly = false;
   let persistAsked = false;
   let loaded = false;
-  let config;
   let openId = null;
   let isBusy = () => false;
 
@@ -146,13 +145,61 @@
     return out;
   }
 
-  // A draft from before 5.0: its Notion properties give its status, date and tags, once.
+  /* ---------- Drafts from before 5.0 (when they lived in Notion) ----------
+     Their Notion properties give a status, a date and tags, once, the first time they load here.
+     Notion's database schema, kept under tdw.notion by the old sync, says which property is which;
+     without it, names decide. Nothing else of Notion is left. */
+  const PLAIN_STAGE = /^(ideas?|to[\s_-]?do|not started|backlog|draft(ing)?\b.*|writing|in progress|edit(ing|ed)?|revis(e|ing)|review(ing)?|ready|done|complete(d)?|final)$/i;
+  function stageToStatus(name) {
+    const s = String(name || '').trim().toLowerCase();
+    if (!s) return null;
+    if (/\bideas?\b|backlog|to[\s_-]?do|not started|someday|inbox/.test(s)) return 'idea';
+    if (/post(ed)?\b|publish|done|complete|schedul|sent|live|ready|final|shipped/.test(s)) return 'done';
+    if (/edit|revis|review|polish|rewrit|draft\s*[2-9]|second draft|proof/.test(s)) return 'editing';
+    if (/draft|writ|progress|start|outlin/.test(s)) return 'drafting';
+    return null;
+  }
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}/;
+  function propsToFields(props, schema) {
+    const out = { status: null, date: null, tags: [] };
+    const p = props && typeof props === 'object' ? props : {};
+    const sc = schema && typeof schema === 'object' ? schema : null;
+    const typeOf = (name) => (sc && sc[name] ? sc[name].type : null);
+    const names = Object.keys(p);
+    const tag = (v) => { const t = String(v == null ? '' : v).trim(); if (t && !out.tags.some((x) => x.toLowerCase() === t.toLowerCase())) out.tags.push(t.slice(0, 60)); };
+    // The stage.
+    let stage = names.find((n) => typeOf(n) === 'status');
+    if (!stage) stage = names.find((n) => /^(stage|status)$/i.test(n) && (!sc || typeOf(n) === 'select') && typeof p[n] === 'string');
+    if (stage && typeof p[stage] === 'string' && p[stage].trim()) {
+      const v = p[stage].trim();
+      out.status = stageToStatus(v) || 'drafting';
+      if (!PLAIN_STAGE.test(v)) tag(v);
+    }
+    // The date: a date property, the one named like a date first.
+    const dates = names.filter((n) => (sc ? typeOf(n) === 'date' : /date|publish|post|due/i.test(n)) && typeof p[n] === 'string' && DATE_RE.test(p[n]));
+    const dn = dates.find((n) => /date|publish|post|due/i.test(n)) || dates[0];
+    if (dn) out.date = p[dn].slice(0, 10);
+    // Tags: every other select and multi-select.
+    for (const n of names) {
+      if (n === stage) continue;
+      const t = typeOf(n), v = p[n];
+      const likeTags = sc ? t === 'select' || t === 'multi_select' : /pillar|tag|categor|topic|type|platform|theme|series|label/i.test(n);
+      if (!likeTags) continue;
+      if (Array.isArray(v)) v.forEach(tag);
+      else if (typeof v === 'string') tag(v);
+    }
+    return out;
+  }
+  function legacyConfig() {
+    const c = readJSON(LEGACY_CONFIG, null);
+    return c && typeof c === 'object' ? c : null;
+  }
+
   function migrate(raw) {
     if (!raw || typeof raw !== 'object' || 'status' in raw) return false;
     const props = raw.props && typeof raw.props === 'object' && !Array.isArray(raw.props) ? raw.props : {};
-    const c = getNotionConfig();
-    const M = TDW.NotionMap;
-    const f = M && M.propsToFields ? M.propsToFields(props, c && c.schema) : { status: null, date: null, tags: [] };
+    const c = legacyConfig();
+    const f = propsToFields(props, c && c.schema);
     raw.kind = 'draft';
     raw.status = f.status || 'drafting';
     if (!validDate(raw.date)) raw.date = f.date || dayOf(Number(raw.createdAt) || Date.now());
@@ -212,20 +259,9 @@
     }
   }
 
-  const unlink = (d) => Object.assign(d, { notionId: null, url: null, props: {}, remoteTitle: null });
-
   // Another tab saved something. Reload that one draft in place so every reference stays valid.
   function onStorage(e) {
     if (!e.key || (e.storageArea && e.storageArea !== localStorage)) return;
-    if (e.key === CONFIG) {
-      const before = parse(e.oldValue, null);
-      config = parse(e.newValue, null);
-      if (before && config && before.databaseId && config.databaseId && before.databaseId !== config.databaseId) {
-        for (const d of drafts.values()) unlink(d);
-      }
-      emit({ key: e.key });
-      return;
-    }
     if (!e.key.startsWith(PREFIX)) { emit({ key: e.key, value: e.newValue }); return; }
     const id = e.key.slice(PREFIX.length);
     const cur = drafts.get(id);
@@ -274,6 +310,7 @@
       } catch (_) { useMemory(); }
     }
     keys.push(...mem.keys());
+    for (const k of NOTION_GONE) if (get(k) != null) remove(k);
     for (const k of keys) {
       if (!k || !k.startsWith(PREFIX)) continue;
       const id = k.slice(PREFIX.length);
@@ -590,16 +627,11 @@
     return ok ? a : null;
   }
 
-  function getNotionConfig() {
-    if (config === undefined) config = readJSON(CONFIG, null);
-    return config && typeof config === 'object' ? config : null;
-  }
-
   /* ---------- A backup of everything this browser keeps ----------
      For moving to another browser or web address, where localStorage starts empty. It leaves
      out the account's own record (it holds the key the account is encrypted with; each address
      signs in for itself) and what only matters for a minute. */
-  const BACKUP_SKIP = new Set([ACCOUNT, STASH, PROBE, MARKS, SYNC_STATE, 'tdw.syncWant', 'tdw.notionBase']);
+  const BACKUP_SKIP = new Set([ACCOUNT, STASH, PROBE, SYNC_STATE, 'tdw.syncWant', ...NOTION_GONE]);
   // What this browser last synced belongs to this browser: a backup restored elsewhere syncs afresh.
   const skipped = (k) => BACKUP_SKIP.has(k) || k.startsWith(SYNC);
 
@@ -692,37 +724,8 @@
     setThreadHintShown() { set('tdw.hintThread', '1'); },
     isMemoryOnly() { check(); return memoryOnly; },
 
-    getNotionToken() { return get('tdw.notionToken') || ''; },
-    setNotionToken(t) { set('tdw.notionToken', t); },
-    clearNotionToken() { remove('tdw.notionToken'); },
-    getNotionConfig,
-    setNotionConfig(c) {
-      config = c || null;
-      if (c) set(CONFIG, JSON.stringify(c)); else remove(CONFIG);
-    },
-    getNotionTrash() { const l = readJSON('tdw.notionTrash', []); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []; },
-    setNotionTrash(list) { if (list.length) set('tdw.notionTrash', JSON.stringify(list)); else remove('tdw.notionTrash'); },
-    // Pages trashed or restored in the last minute, by any tab: a query can still list a page
-    // that was just trashed, or miss one that was just restored. The latest mark wins.
-    markPage(notionId, kind) {
-      const now = Date.now();
-      const old = readJSON(MARKS, {});
-      const marks = {};
-      for (const id of Object.keys(old && typeof old === 'object' ? old : {})) {
-        const m = old[id];
-        if (m && now - m.at < MARK_MS) marks[id] = m;
-      }
-      marks[notionId] = { kind, at: now };
-      set(MARKS, JSON.stringify(marks));
-    },
-    pageMarked(notionId, kind) {
-      const marks = readJSON(MARKS, {});
-      const m = marks && marks[notionId];
-      return !!m && m.kind === kind && Date.now() - m.at < MARK_MS;
-    },
     // Tells the syncing tab that another tab came to the front.
     setSyncWant(v) { set('tdw.syncWant', JSON.stringify(v)); },
-    unlink,
 
     // The open draft, and whether it has typing that isn't saved yet (storage events skip it then).
     setOpen(id) { openId = id; },

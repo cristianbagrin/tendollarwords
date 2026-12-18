@@ -60,7 +60,7 @@
     ['sound', 'Sound'], ['ai', 'AI'], ['shortcuts', 'Shortcuts'], ['about', 'About']
   ];
   // Older names other parts of the app still open.
-  const ALIAS = { notion: 'account', budget: 'writing' };
+  const ALIAS = { budget: 'writing' };
   const known = (k) => SECTIONS.some((x) => x[0] === k);
 
   /* ---------- Building blocks ---------- */
@@ -327,7 +327,7 @@
     function render() {
       shown = Account.state().signedIn;
       // Signed in, a step can still be open: switching to the account's keys may ask for the recovery key.
-      sec.replaceChildren(...[...(shown ? (step ? stepView() : signedInView()) : signedOutView()), notionImport()].filter(Boolean));
+      sec.replaceChildren(...(shown ? (step ? stepView() : signedInView()) : signedOutView()).filter(Boolean));
       wireFields(sec);
     }
     render();
@@ -337,59 +337,6 @@
       else if (shown) drawSync();
     };
     return sec;
-  }
-
-  /* ---------- Import from Notion (notion-import.js does the work) ---------- */
-  let importing = null; // { text, frac } while an import runs, so a redraw keeps showing it
-  function notionImport() {
-    const NI = TDW.NotionImport;
-    if (!NI || typeof NI.run !== 'function') return null;
-    const bar = el('span', { class: 'st-progress', hidden: !importing }, el('span', { class: 'st-progress-fill' }));
-    const note = el('p', { class: 'st-row-status', role: 'status' });
-    const go = el('button', { type: 'button', class: 'btn-outline btn-sm', text: importing ? 'Importing…' : 'Import', disabled: !!importing });
-    const box = group(el('div', { class: 'st-row is-wrap' },
-      el('div', { class: 'st-lab' }, el('span', { text: 'Import from Notion' }),
-        help('Every page in a Notion database becomes a draft here, with its text and properties. Your Notion pages stay as they are.', 'About importing from Notion')),
-      el('div', { class: 'st-ctl' }, go), note, bar));
-    const draw = () => {
-      if (!box.isConnected && importing) return;
-      bar.hidden = !importing || importing.frac == null;
-      if (importing && importing.frac != null) bar.firstChild.style.transform = 'scaleX(' + Math.max(0.02, Math.min(1, importing.frac)) + ')';
-      if (importing) note.textContent = importing.text || '';
-    };
-    // onProgress takes a fraction (0–1), a line of text, or { done, total, text }.
-    const onProgress = (p) => {
-      if (!importing) return;
-      if (typeof p === 'number') importing.frac = p;
-      else if (typeof p === 'string') importing.text = p;
-      else if (p && typeof p === 'object') {
-        if (p.total) importing.frac = (p.done || 0) / p.total;
-        else if (typeof p.frac === 'number') importing.frac = p.frac;
-        importing.text = p.text || p.message || (p.total ? (p.done || 0) + ' of ' + p.total : importing.text);
-      }
-      draw();
-    };
-    go.addEventListener('click', async () => {
-      if (importing) return;
-      importing = { text: 'Starting…', frac: null };
-      go.disabled = true; go.textContent = 'Importing…'; note.classList.remove('is-error');
-      draw();
-      try {
-        const res = await NI.run(onProgress);
-        importing = null;
-        const n = res && (typeof res === 'number' ? res : res.count != null ? res.count : res.imported);
-        note.textContent = typeof n === 'number' ? 'Imported ' + n + (n === 1 ? ' draft.' : ' drafts.') : (res && res.message) || 'Done.';
-        app().refreshPanel && app().refreshPanel();
-      } catch (e) {
-        importing = null;
-        if (e && e.name === 'AbortError') note.textContent = '';
-        else { note.textContent = (e && e.message) || 'The import stopped. Try again.'; note.classList.add('is-error'); }
-      }
-      bar.hidden = true;
-      go.disabled = false; go.textContent = 'Import';
-    });
-    draw();
-    return box;
   }
 
   /* ---------- Writing ---------- */

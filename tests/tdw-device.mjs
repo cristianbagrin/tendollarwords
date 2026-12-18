@@ -12,7 +12,7 @@ import { createHandler, memoryKV } from '../worker/account-api.mjs';
 import { createVaultHandler } from '../worker/vault-api.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FILES = ['data.js', 'inline.js', 'engine.js', 'marks.js', 'notion-map.js', 'store.js', 'vault.js', 'account-keyring.js', 'keyring.js', 'account.js', 'items-sync.js'];
+const FILES = ['data.js', 'inline.js', 'engine.js', 'marks.js', 'store.js', 'vault.js', 'account-keyring.js', 'keyring.js', 'account.js', 'items-sync.js'];
 
 /** The app's files as they are now, or as a git commit had them (an older version still open somewhere). */
 function source(file, rev) {

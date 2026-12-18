@@ -26,7 +26,7 @@ function browser(origin, items) {
 
 const draft = (id, extra) => JSON.stringify(Object.assign({ id, text: 'Text of ' + id, budget: 2000, updatedAt: 1000, textAt: 1000 }, extra));
 
-test('everything but the account record and passing marks goes into a backup', () => {
+test('everything but the account record, passing marks and what Notion left goes into a backup', () => {
   const { Store } = browser('https://tendollarwords.netlify.app', {
     'tdw.draft.d1': draft('d1'), 'tdw.settings': '{"skin":"x"}', 'tdw.geminiKey': 'AIza-k', 'tdw.notionToken': 'ntn_t',
     'tdw.challengeStreak': '{"n":4}', 'tdw.ignored': '{}', 'tdw.account': '{"key":"secret"}', 'tdw.syncWant': '1',
@@ -35,7 +35,7 @@ test('everything but the account record and passing marks goes into a backup', (
   const b = Store.exportAll();
   assert.equal(b.app, 'ten-dollar-words');
   assert.equal(b.from, 'https://tendollarwords.netlify.app');
-  assert.deepEqual(Object.keys(b.items).sort(), ['tdw.challengeStreak', 'tdw.draft.d1', 'tdw.geminiKey', 'tdw.ignored', 'tdw.notionToken', 'tdw.settings']);
+  assert.deepEqual(Object.keys(b.items).sort(), ['tdw.challengeStreak', 'tdw.draft.d1', 'tdw.geminiKey', 'tdw.ignored', 'tdw.settings']);
 });
 
 test('a backup fills an empty browser at the new address', () => {

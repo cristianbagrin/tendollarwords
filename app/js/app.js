@@ -4,10 +4,10 @@
 (function () {
   'use strict';
   const TDW = window.TDW;
-  const { Engine, Editor, UI, Store, Sound, Dialogs, Spell, Sync, Formats, Marks } = TDW;
+  const { Engine, Editor, UI, Store, Sound, Dialogs, Spell, Formats, Marks } = TDW;
   const opt = (name) => TDW[name] || null;
 
-  const APP_VERSION = '5.0.6';
+  const APP_VERSION = '5.0.7';
   const SAMPLE_TEXT = [
     'Every word you type costs ten dollars. That sounds harsh, but it is really the fastest way to learn to cut.',
     'Most people write long sentences because they are afraid that short ones will make them look simple to readers.',
@@ -297,7 +297,7 @@
   }
 
   function dropIfEmpty(d) {
-    if (!d || d.notionId || d.text.trim() || d.title.trim() || Store.getDraft(d.id) !== d || Store.children(d.id).length) return;
+    if (!d || d.text.trim() || d.title.trim() || Store.getDraft(d.id) !== d || Store.children(d.id).length) return;
     Store.deleteDraft(d.id);
   }
 
@@ -412,7 +412,7 @@
     else newDraft(SAMPLE_TEXT);
   }
 
-  /* ---------- Changes from Notion and from other tabs ---------- */
+  /* ---------- Changes from other devices and other tabs ---------- */
   function replaceText(text, ann) {
     if (Editor.getText() === text) { if (ann) Editor.setAnnotations(ann); return; }
     const lost = Editor.replaceText(text, ann ? { ann } : null);
@@ -757,7 +757,7 @@
     each((m) => m.init && m.init());
     Store.setBusyCheck(() => state.dirty);
     Store.onExternal(onExternal);
-    Sync.init({ onRemoteText, onRemoteDelete, onList, onStatus: () => spine('renderSync'), onLoading, current: () => state.draft });
+    if (TDW.ItemsSync) TDW.ItemsSync.init({ onRemoteText, onRemoteDelete, onList, onStatus: () => spine('renderSync'), onLoading, current: () => state.draft });
     TDW.Account.init({ onApplied: onAccountApplied, onSignedOut, onRecoveryKey: () => Dialogs.showRecoveryKey() });
 
     const lastId = Store.getLast();
@@ -768,10 +768,6 @@
     setMode('write');
     wire();
     spine('renderSync');
-    // Notion pages from the old sync that haven't come in yet: one quiet offer.
-    if (TDW.NotionImport && TDW.NotionImport.needed()) {
-      setTimeout(() => UI.toast('Some Notion pages aren’t here yet.', { label: 'Import', run: () => TDW.Drafts.open({ tab: 'drafts' }) }), 1200);
-    }
 
     if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
