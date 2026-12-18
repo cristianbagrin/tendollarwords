@@ -191,6 +191,7 @@
       const pk = Editor.picked();
       if (!pk || pk.a !== d.a || pk.b !== d.b) Editor.pick(d.a, d.b, d.a);
       const now = Editor.picked() || { a: d.a, b: d.b };
+      placeHandle(now.a); // picking hid the handle; the menu opens from its grip
       openBlockMenu(now.a, now.b);
       return;
     }
@@ -491,6 +492,15 @@
 
   function onPickDown(e) {
     swallowClick = false;
+    // On the "+" (or the handle around it): a click adds a block, a press that moves picks.
+    const onPlus = e.target && e.target.closest && e.target.closest('.blk-handle') && !e.target.closest('.blk-grip');
+    if (onPlus && e.button === 0 && !e.metaKey && !e.ctrlKey && editable()) {
+      e.preventDefault();
+      pickDrag = { x: e.clientX, y: e.clientY + window.scrollY, moved: false, cx: e.clientX, cy: e.clientY, shift: e.shiftKey, plus: true };
+      document.addEventListener('mousemove', onPickMove);
+      document.addEventListener('mouseup', onPickUp, { once: true });
+      return;
+    }
     if (!inPickZone(e)) return;
     e.preventDefault(); // no text selection from out here, and the page keeps its focus
     pickDrag = { x: e.clientX, y: e.clientY + window.scrollY, moved: false, cx: e.clientX, cy: e.clientY, shift: e.shiftKey };
@@ -542,7 +552,8 @@
     document.removeEventListener('mousemove', onPickMove);
     document.documentElement.classList.remove('is-picking-blocks');
     band.hidden = true;
-    if (!d || d.moved) return;
+    if (d && d.moved && d.plus) swallowClick = true; // that was a drag, not a press of the +
+    if (!d || d.moved || d.plus) return;
     // A click out here (not a drag) lets go of picked blocks, and does nothing else (under the
     // text it would otherwise add a line).
     if (Editor.picked()) { Editor.unpick('end'); swallowClick = true; }

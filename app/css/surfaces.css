@@ -603,7 +603,8 @@ html.drafts-moving .bench { transition: left 300ms var(--spring), opacity 400ms 
 .bench-done { padding: 0 10px; color: var(--blue); font-weight: 600; }
 .bench-done:focus-visible { background: var(--hover); }
 @media (max-width: 1079px) {
-  .bench { left: 50%; transform: translateX(-50%); bottom: calc(10px + max(var(--safe-b), var(--kb, 0px))); height: 44px; padding: 0 5px; }
+  .bench { left: 50%; transform: translateX(-50%); bottom: calc(10px + max(var(--safe-b), var(--kb, 0px))); height: 44px; padding: 0 5px;
+    background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent), var(--shadow-sm); } /* solid: text scrolling under it mustn't show through */
   .bench-btn, .bench-format, .bench-done { height: 38px; min-width: 40px; }
   .bench-btn { width: 40px; }
   html.has-cards .bench, html.is-typing .bench { display: none; }
