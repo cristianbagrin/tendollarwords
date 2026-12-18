@@ -589,7 +589,16 @@
     window.addEventListener('keydown', onEscapeFirst, true);
     window.addEventListener('keydown', onEscape);
     Editor.on('onPickMenu', ({ a, b }) => openBlockMenu(a, b, anchorAt(a)));
-    Editor.on('onPick', (pk) => { if (pk) { hide(); closeSlash(); } });
+    // A screen reader hears what was picked (the blue wash is all a sighted writer needs).
+    const said = UI.el('div', { class: 'sr-only', 'aria-live': 'polite' });
+    document.body.append(said);
+    let lastSaid = '';
+    Editor.on('onPick', (pk) => {
+      if (pk) { hide(); closeSlash(); }
+      const n = pk ? pk.b - pk.a + 1 : 0;
+      const msg = n ? (n === 1 ? '1 block selected' : n + ' blocks selected') + '. Delete, copy, or press slash for actions; Escape to type.' : '';
+      if (msg !== lastSaid) { said.textContent = msg; lastSaid = msg; }
+    });
     root().addEventListener('keydown', () => hide());
     root().addEventListener('blur', () => setTimeout(() => { if (slash && document.activeElement !== root()) closeSlash(); }, 0));
     document.addEventListener('pointerdown', (e) => {
