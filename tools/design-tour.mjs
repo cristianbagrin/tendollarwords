@@ -1,8 +1,8 @@
 // Screenshots of a fixed set of states, so design directions can be compared and graded on the
-// same footing. It starts its own app server and fake Notion, drives the app through its public
+// same footing. It starts its own app server, drives the app through its public
 // JS API (TDW.*), and writes one PNG per state plus tour.json (what ran, what failed, errors).
 //
-//   node tools/design-tour.mjs [--variant name] [--out <dir>] [--port 8811] [--notion-port 8812]
+//   node tools/design-tour.mjs [--variant name] [--out <dir>] [--port 8811]
 //                              [--only D04,P02] [--scale 1]
 //
 // The tour runs against the app at /. tools/tour-hooks.mjs may export
@@ -39,10 +39,8 @@ async function waitFor(url, ms = 15000) {
 }
 
 const port = Number(arg('--port', 0)) || await freePort();
-const notionPort = Number(arg('--notion-port', 0)) || await freePort();
 const kids = [
-  spawn(process.execPath, [path.join(ROOT, 'tools/dev-server.mjs'), '--port', String(port)], { stdio: 'ignore' }),
-  spawn(process.execPath, [path.join(ROOT, 'tests/fake-notion.mjs'), '--port', String(notionPort)], { stdio: 'ignore' })
+  spawn(process.execPath, [path.join(ROOT, 'tools/dev-server.mjs'), '--port', String(port)], { stdio: 'ignore' })
 ];
 const cleanup = () => { for (const k of kids) { try { k.kill(); } catch (_) { /* gone */ } } };
 process.on('exit', cleanup);
@@ -50,7 +48,6 @@ process.on('SIGINT', () => { cleanup(); process.exit(1); });
 
 const base = 'http://127.0.0.1:' + port + '/';
 await waitFor(base);
-await waitFor('http://127.0.0.1:' + notionPort + '/__admin/dump');
 fs.mkdirSync(out, { recursive: true });
 
 let hooks = {};
@@ -75,11 +72,10 @@ async function fresh(opts) {
   page.on('pageerror', (e) => report.errors.push(String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|favicon/.test(m.text())) report.errors.push('console: ' + m.text()); });
   await page.goto(base);
-  await page.evaluate((np) => {
-    localStorage.setItem('tdw.notionBase', 'http://127.0.0.1:' + np + '/v1');
+  await page.evaluate(() => {
     localStorage.setItem('tdw.geminiKey', 'tour-key');
     localStorage.setItem('tdw.geminiModel', 'gemini-flash-latest');
-  }, notionPort);
+  });
   await page.reload();
   await page.waitForFunction(() => window.TDW && TDW.App && TDW.App.state.draft);
   await page.evaluate(() => { TDW.mockAI = true; });
@@ -91,13 +87,6 @@ async function fresh(opts) {
 const t = {
   sample: SAMPLE,
   wait: (page, ms) => page.waitForTimeout(ms),
-  async connectNotion(page) {
-    await page.evaluate(async () => {
-      if (TDW.Sync.isConnected()) return;
-      await TDW.Sync.connect('test-secret', 'https://www.notion.so/aaaaaaaabbbbccccddddeeeeeeeeeeee');
-    });
-    await page.waitForTimeout(1500);
-  },
   async withSample(page) {
     await page.evaluate((s) => { if (!TDW.Editor.getText().includes('ten dollar rule')) TDW.App.newDraft(s); }, SAMPLE);
     await page.waitForTimeout(300);
@@ -145,7 +134,6 @@ async function run(name, page, fn, phone) {
 {
   const { ctx, page } = await fresh();
   await run('D01-first-run', page, async () => { await page.waitForTimeout(400); });
-  await t.connectNotion(page);
   await t.withSample(page);
   await run('D02-writing', page, async () => {
     await t.caretAt(page, 'quietly drop.', 13);
@@ -260,7 +248,6 @@ async function run(name, page, fn, phone) {
 /* ---------- Phone ---------- */
 {
   const { ctx, page } = await fresh({ viewport: { width: 390, height: 844 }, deviceScaleFactor: scale, isMobile: true, hasTouch: true });
-  await t.connectNotion(page);
   await t.withSample(page);
   await run('P01-write', page, async () => { await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400); }, true);
   await run('P02-review', page, async () => { await t.mode(page, 'edit'); }, true);

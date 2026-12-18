@@ -25,7 +25,7 @@ const TYPES = {
 };
 
 // The headers app/_headers gives every page ("/*"), so the CSP is the one production has, except
-// that pages may also call servers on this computer (the fake Notion in tests/fake-notion.mjs).
+// that pages may also call servers on this computer.
 function siteHeaders() {
   const out = {};
   let on = false;

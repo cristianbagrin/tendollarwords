@@ -26,7 +26,6 @@ Signed in (Settings → Account, the same cristianbagrin.com account as Chris's 
 - A draft over the size cap won't sync, and the app says so: split it into parts.
 - On an iPhone, the Home Screen app has its own storage: sign in there too.
 
-**Coming from Notion:** Settings → Account → Import from Notion copies every page of a database (text, formatting, colors, properties, subpages as parts) once, then forgets the Notion secret. Running it twice is safe. The Notion code (`notion*.js`, `sync.js`) is only there for the import and goes in a later release.
 
 ## On a phone
 
@@ -86,13 +85,11 @@ app/
   js/spine.js, margin.js, review.js, palette.js, bench.js, dialogs.js, help.js, ui.js   the surfaces
   js/alts.js, menu.js, overflow.js, lab.js, notes.js, blocks.js, bubble.js, links.js, fx.js, sound.js, desk.js, challenge-ui.js
   js/ai.js, ai-mock.js  Gemini, and a fake for tests
-  js/notion*.js, sync.js   only for Import from Notion
   js/app.js             state, events, startup (loads last)
 ```
 
 ## Later
 
 - Sign in with a passkey.
-- Remove the Notion code once imports are done.
 - Export a project as .docx or EPUB.
 - A focus mode that dims the other sentences.

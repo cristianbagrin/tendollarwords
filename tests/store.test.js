@@ -22,7 +22,7 @@ function browser(items) {
   ctx.window = ctx;
   ctx.self = ctx;
   vm.createContext(ctx);
-  for (const f of ['data.js', 'inline.js', 'engine.js', 'notion-map.js', 'store.js']) vm.runInContext(src(f), ctx, { filename: f });
+  for (const f of ['data.js', 'inline.js', 'engine.js', 'store.js']) vm.runInContext(src(f), ctx, { filename: f });
   return { Store: ctx.TDW.Store, m };
 }
 
@@ -48,6 +48,17 @@ test('drafts from before 5.0 get a status, date and tags from their Notion prope
   const again = browser(Object.fromEntries(m));
   assert.equal(again.Store.getDraft('a').status, 'done');
   eq(a.props, { Stage: 'Draft 2', Date: '2026-09-28', Pillar: '30% Craft' }); // kept as they were
+});
+
+test('what the Notion import kept goes on the first load, the Notion secret above all; the schema stays for old drafts', () => {
+  const { Store, m } = browser({
+    'tdw.notion': NOTION, 'tdw.notionToken': 'ntn_secret', 'tdw.notionTrash': '[]', 'tdw.notionMarks': '{}', 'tdw.notionBase': 'x', 'tdw.notionImported': '1',
+    'tdw.draft.a': JSON.stringify({ id: 'a', text: 'One', status: 'drafting' })
+  });
+  assert.equal(Store.getDraft('a').text, 'One');
+  for (const k of ['tdw.notionToken', 'tdw.notionTrash', 'tdw.notionMarks', 'tdw.notionBase', 'tdw.notionImported']) assert.ok(!m.has(k), k);
+  assert.ok(m.has('tdw.notion'));
+  assert.equal(typeof Store.getNotionToken, 'undefined');
 });
 
 test('create: today by default, parts go last in their project, ideas stay out of the drafts', () => {

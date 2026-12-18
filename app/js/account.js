@@ -1,9 +1,9 @@
 /* Your account. Sign in once in each browser, and what you set up follows you: the Gemini key and
-   model, your settings and dictionary, and the Notion secret and database (for Import from
-   Notion). Drafts and ideas sync on their own, one encrypted record each (items-sync.js), with
-   the same keys. Before 5.0 this document also kept each Notion draft's format, budget, message
-   and backspace switch ('draft.<page id>' fields): they're still read (draftMeta, for the import)
-   but no longer written or applied.
+   model, your settings and dictionary. Drafts and ideas sync on their own, one encrypted record
+   each (items-sync.js), with the same keys. Before 5.0 this document also kept the Notion secret
+   and database, and each Notion draft's format, budget and the rest ('draft.<page id>' fields):
+   the Notion ones are written empty now, so the secret leaves the account, and the rest is left
+   alone.
    You sign in with your cristianbagrin.com account, the one all of Chris's apps share. What this
    app syncs is one document of fields (see vault.js), encrypted here with a key made from the
    account's data key (keyring.js), and kept on this app's server at an address made from that key
@@ -33,7 +33,7 @@
   const PULL_GAP_MS = 15e3;
   const RING_MS = 60 * 60e3;             // how often a signed-in device checks the keyring
   const LOCK = 'tdw-account';
-  const SYNCED = new Set(['tdw.settings', 'tdw.geminiKey', 'tdw.geminiModel', 'tdw.geminiModelMode', 'tdw.notionToken', 'tdw.notion']);
+  const SYNCED = new Set(['tdw.settings', 'tdw.geminiKey', 'tdw.geminiModel', 'tdw.geminiModelMode']);
 
   let hooks = {};
   let applying = false;
@@ -43,7 +43,6 @@
   let pollTimer = 0;
   let lastPull = 0;
   let status = { state: 'idle', message: '' };
-  let peeked = null;
   const listeners = [];
 
   const call = (name, ...args) => (typeof hooks[name] === 'function' ? hooks[name](...args) : undefined);
@@ -52,15 +51,8 @@
   const err = (code, message) => Object.assign(new Error(message), { code });
 
   function write(acc) {
-    peeked = null;
     Store.setAccount(acc);
     emit();
-  }
-
-  // A read-only copy for lookups that happen often (every page in a full Notion sync).
-  function peek() {
-    if (!peeked) peeked = { acc: read() };
-    return peeked.acc;
   }
 
   function emit() {
@@ -76,21 +68,6 @@
 
   /* ---------- This browser's values as fields ---------- */
 
-  // How drafts from before 5.0 kept their notes ({ s, e, q, b, d, ai, c, at, t }) and alternatives ([kind, start, end, active, [[text, by]…]]).
-  function notesFrom(v) {
-    if (!Array.isArray(v)) return [];
-    return v.filter((x) => x && typeof x === 'object').map((x) => ({
-      start: x.s, end: x.e, quote: x.q, body: x.b, done: !!x.d, ai: !!x.ai, color: x.c, at: x.at,
-      thread: (Array.isArray(x.t) ? x.t : []).filter(Array.isArray).map((m) => ({ by: m[0], text: m[1], at: m[2], options: m[3] || undefined }))
-    }));
-  }
-  function altsFrom(v) {
-    if (!Array.isArray(v)) return [];
-    return v.filter((x) => Array.isArray(x) && Array.isArray(x[4])).map((x) => ({
-      kind: x[0], start: x[1], end: x[2], active: x[3], options: x[4].filter(Array.isArray).map((o) => ({ text: o[0], by: o[1] }))
-    }));
-  }
-
   // What this browser has stored. Settings count only once they've been saved here.
   function localFields() {
     const out = {};
@@ -102,8 +79,9 @@
     out['ai.key'] = Store.getKey() || null;
     out['ai.model'] = Store.getModel() || null;
     out['ai.mode'] = Store.getModelMode();
-    out['notion.token'] = Store.getNotionToken() || null;
-    out['notion.config'] = Store.getNotionConfig() || null;
+    // Notion is gone: what the account kept of it (its secret above all) is written empty.
+    out['notion.token'] = null;
+    out['notion.config'] = null;
     return { out, hasSettings: !!s };
   }
 
@@ -150,29 +128,6 @@
     queueMicrotask(noteLocal);
   }
 
-  // Before 5.0, a Notion draft's format, budget and the rest went into this document. Every draft
-  // now syncs whole (items-sync.js); this stays for callers from before and does nothing.
-  function noteDraft() {}
-
-  const validBudget = (b) => Number.isFinite(b) && b >= 10 && b % 10 === 0;
-
-  // What the account says about a Notion page's draft, for a draft made from that page.
-  function draftMeta(notionId) {
-    const acc = peek();
-    const f = acc && acc.fields['draft.' + notionId];
-    const v = f && f.v;
-    if (!v || typeof v !== 'object') return null;
-    return {
-      format: TDW.Formats && TDW.Formats.get(v.f).key === v.f ? v.f : null,
-      budget: validBudget(v.b) ? v.b : null,
-      intent: typeof v.i === 'string' ? v.i : '',
-      nb: typeof v.nb === 'boolean' ? v.nb : null,
-      alts: altsFrom(v.al),
-      notes: notesFrom(v.no),
-      challenge: v.ch && typeof v.ch === 'object' && !Array.isArray(v.ch) ? v.ch : null
-    };
-  }
-
   function validSetting(k, v) {
     const d = Store.DEFAULTS[k];
     if (d === undefined || k === 'dictionary' || typeof v !== typeof d) return false;
@@ -184,7 +139,7 @@
   function apply(merged) {
     const { out } = localFields();
     const differs = (n) => !!merged[n] && !Vault.same(merged[n].v, out[n] == null ? null : out[n]);
-    const changes = { settings: false, ai: false, notion: null, drafts: [] };
+    const changes = { settings: false, ai: false, drafts: [] };
     applying = true;
     try {
       const sets = Object.keys(merged).filter((n) => n.startsWith('set.') && differs(n) && validSetting(n.slice(4), merged[n].v));
@@ -206,16 +161,10 @@
       if (differs('ai.model')) { Store.setModel(merged['ai.model'].v || ''); changes.ai = true; }
       if (differs('ai.mode')) { Store.setModelMode(merged['ai.mode'].v); changes.ai = true; }
 
-      if (differs('notion.token') || differs('notion.config')) {
-        changes.notion = { prev: Store.getNotionConfig() };
-        if (differs('notion.config')) Store.setNotionConfig(merged['notion.config'].v || null);
-        if (differs('notion.token')) { if (merged['notion.token'].v) Store.setNotionToken(merged['notion.token'].v); else Store.clearNotionToken(); }
-      }
-
     } finally {
       applying = false;
     }
-    if (changes.settings || changes.ai || changes.notion || changes.drafts.length) call('onApplied', changes);
+    if (changes.settings || changes.ai || changes.drafts.length) call('onApplied', changes);
   }
 
 
@@ -344,7 +293,7 @@
   }
 
   // This browser can't sync any more (the keys changed or the data was removed elsewhere). It
-  // keeps its settings and keys for Notion and Gemini; signing in again merges them back.
+  // keeps its settings and its Gemini key; signing in again merges them back.
   function lost(message) {
     clearTimeout(pushTimer);
     clearInterval(pollTimer);
@@ -781,7 +730,7 @@
     return shared('forgot', { email: Vault.normEmail(email), app: APP });
   }
 
-  // Signing out takes your keys and Notion connection out of this browser. Drafts stay.
+  // Signing out takes your keys out of this browser. Drafts stay.
   async function signOut() {
     const acc = read();
     if (!acc) return;
@@ -791,9 +740,8 @@
     clearInterval(pollTimer);
     write(null);
     setStatus('idle');
-    if (TDW.Sync) TDW.Sync.disconnect();
     if (TDW.AI) TDW.AI.disconnect();
-    call('onApplied', { settings: false, ai: true, notion: null, drafts: [] });
+    call('onApplied', { settings: false, ai: true, drafts: [] });
   }
 
   function needToken() {
@@ -868,7 +816,7 @@
       if (!SYNCED.has(key) || applying || holds) return;
       if (signedIn()) queueNote();
     });
-    Store.onExternal((ch) => { if (ch.key === 'tdw.account') { peeked = null; emit(); } });
+    Store.onExternal((ch) => { if (ch.key === 'tdw.account') emit(); });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') pull();
       else if (read() && read().dirty) pushNow().catch(failed);
@@ -891,8 +839,8 @@
 
   TDW.Account = {
     init, signUp, signIn, answer, cancel, reauth, forgot, signOut, changePassword, newRecoveryKey, savedRecoveryKey, removeSyncedData,
-    pull, pushNow, noteDraft, draftMeta,
-    // While held (a Notion secret being tested, say), changes wait, then go as one.
+    pull, pushNow,
+    // While held, changes wait, then go as one.
     hold() {
       holds++;
       let done = false;

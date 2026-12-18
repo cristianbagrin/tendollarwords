@@ -31,7 +31,7 @@
   TDW.icons.gear = '<svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>';
 
   let newBtn = null, ideaBtn = null;
-  let side = null, scrim = null, listEl = null, findEl = null, findWrap = null, chipsEl = null, pinBtn = null, tabBtns = null, searchBtn = null, viewBtn = null, importEl = null;
+  let side = null, scrim = null, listEl = null, findEl = null, findWrap = null, chipsEl = null, pinBtn = null, tabBtns = null, searchBtn = null, viewBtn = null;
   let state = null;          // null | 'peek' (leaves with the pointer) | 'held' (over the page until dismissed) | 'pinned' (beside the page)
   let tab = 'drafts';
   let query = '';
@@ -277,7 +277,6 @@
     listEl.replaceChildren(...out);
     listEl.scrollTop = top;
     if (focusKey) { const again = listEl.querySelector('[data-key="' + CSS.escape(focusKey) + '"]'); if (again) again.focus({ preventScroll: true }); }
-    renderImport();
   }
 
   function clearFilters() {
@@ -641,34 +640,6 @@
     toast('Deleted “' + P().nameOf(d) + '”' + (parts ? ' and its ' + parts + (parts === 1 ? ' part' : ' parts') : ''), { label: 'Undo', run: restore });
   }
 
-  /* ---------- Importing from Notion: one quiet line, while it's needed ---------- */
-  let importing = null;
-  function renderImport() {
-    if (!importEl) return;
-    const I = TDW.NotionImport;
-    const need = !!(I && I.needed && I.needed());
-    importEl.hidden = !need && !importing;
-    if (importEl.hidden) return;
-    if (importing) { importEl.replaceChildren(el('span', { text: importing })); return; }
-    importEl.replaceChildren(el('span', { text: 'Some Notion pages aren’t here yet.' }), el('button', { type: 'button', class: 'link', text: 'Import', onclick: runImport }));
-  }
-
-  async function runImport() {
-    if (importing) return;
-    importing = 'Importing…';
-    renderImport();
-    try {
-      const t = await TDW.NotionImport.run((p) => { importing = 'Importing ' + p.done + ' of ' + p.total + '…'; renderImport(); });
-      importing = null;
-      render();
-      toast('Imported ' + t.pages + (t.pages === 1 ? ' page' : ' pages') + ' from Notion');
-    } catch (e) {
-      importing = null;
-      renderImport();
-      toast((e && e.message) || "Couldn't import from Notion.");
-    }
-  }
-
   /* ---------- Showing and hiding ---------- */
   const canPin = () => window.innerWidth >= PIN_MIN && !narrow();
   const narrow = () => TDW.UI.isNarrow();
@@ -786,7 +757,6 @@
     pinBtn = el('button', { type: 'button', class: 'dr-tool dr-pin', 'aria-pressed': 'false', 'aria-label': 'Keep the sidebar open', onclick: toggle }, icon('sidebar'));
     chipsEl = el('div', { class: 'dr-filters', hidden: true });
     findWrap = el('div', { class: 'dr-find' }, icon('search'), findEl);
-    importEl = el('p', { class: 'dr-import', hidden: true });
     const tool = (ic, label, run, cls) => { const b = el('button', { type: 'button', class: 'dr-act' + (cls ? ' ' + cls : ''), 'aria-label': label }, icon(ic)); b.addEventListener('click', () => run(b)); return b; };
     searchBtn = tool('search', 'Search', toggleSearch, 'is-search');
     searchBtn.setAttribute('aria-pressed', 'false');
@@ -802,7 +772,7 @@
       viewBtn, searchBtn, ideaBtn, newBtn);
     side.append(el('div', { class: 'dr' },
       el('div', { class: 'dr-head' }, tabs, pinBtn),
-      findWrap, chipsEl, listEl, importEl, foot));
+      findWrap, chipsEl, listEl, foot));
     side.inert = true;
     const sb = $('spine-drafts');
     if (sb) {
