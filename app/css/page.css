@@ -325,6 +325,13 @@ html.is-typing .blk-handle, html.is-dragging-block .blk-plus, html:has(dialog[op
 @media (hover: hover) and (pointer: fine) { .blk-btn:hover { background: var(--hover); color: var(--ink-2); } }
 html.is-dragging-block, html.is-dragging-block * { cursor: grabbing !important; user-select: none; }
 .ln.is-dragged { opacity: .35; }
+/* Picked blocks (a drag in the margin, Esc, a grip): a blue wash over each whole block; no caret. */
+.ln.is-picked { background: var(--blue-wash); box-shadow: 0 0 0 4px var(--blue-wash); border-radius: 3px; }
+.editor.is-picking { caret-color: transparent; }
+.editor.is-picking::selection, .editor.is-picking *::selection { background: transparent; }
+.blk-pin { position: fixed; width: 1px; pointer-events: none; }
+.blk-band { position: fixed; z-index: 27; pointer-events: none; border-radius: 3px; background: color-mix(in srgb, var(--blue-mark) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue-mark) 35%, transparent); }
+html.is-picking-blocks, html.is-picking-blocks * { user-select: none; -webkit-user-select: none; }
 .blk-drop { position: fixed; z-index: 27; height: 2px; border-radius: 1px; background: var(--blue-mark); pointer-events: none; }
 @media (hover: none) { .blk-handle { display: none !important; } }
 @media (max-width: 1079px) and (pointer: coarse), (max-width: 600px) {

@@ -76,6 +76,7 @@
     if (!bar || pointerDown || app().state.loading) return false;
     if (document.activeElement !== Editor.rootEl()) return false;
     if (Editor.rootEl().contentEditable !== 'true') return false;
+    if (Editor.picked && Editor.picked()) return false; // picked blocks: their menu is the grip's (or "/")
     if (Editor.isComposing() || (TDW.Blocks && TDW.Blocks.isSlashOpen())) return false;
     if (document.querySelector('dialog[open]') || (TDW.Alts && TDW.Alts.isOpen()) || (TDW.Notes && TDW.Notes.isCardOpen())) return false;
     const s = Editor.getSelection();
@@ -145,6 +146,7 @@
     load() { hide(); },
     onMode() { hide(); },
     onText() { if (bar && !bar.hidden) requestAnimationFrame(() => show(true)); },
-    hide, show
+    hide, show,
+    isShown: () => !!(bar && !bar.hidden)
   };
 })();
