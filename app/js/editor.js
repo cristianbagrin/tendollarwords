@@ -51,6 +51,7 @@
   let openNote = null;    // the note whose card is open
   let activeId = null;
   let resizeRaf = 0;
+  let childLine = -1;    // the new, still-empty first line inside an open toggle (Return at its head's end)
   let picked = null;     // blocks selected as blocks, like Notion: { a, b, anchor } (lines); null while editing text
   let reconcileTimer = 0;
   const history = { undo: [], redo: [] };
@@ -308,7 +309,10 @@
   }
 
   // A toggle holds the lines under it until a blank line, a heading, a divider or the next toggle.
+  // A toggle's new first line, still empty, is inside it (a blank line otherwise ends a toggle).
+  const isChildLine = (i) => i === childLine && i > 0 && i < lines.length && P[i].blk.type === 'p' && !P[i].vis && P[i - 1].blk.type === 'toggle' && P[i - 1].blk.open !== false;
   function endsFold(i) {
+    if (isChildLine(i)) return false;
     const t = P[i].blk.type;
     return t === 'toggle' || t === 'hr' || t === 'h1' || t === 'h2' || t === 'h3' || (t === 'p' && !P[i].vis);
   }
@@ -519,6 +523,7 @@
       applySel();
     }
     markCaretLine();
+    if (childLine >= 0 && vLineOf(sel.end) !== childLine) dropChildLine();
     if (prev.start !== sel.start || prev.end !== sel.end) call('onSelect');
   }
 
@@ -1225,12 +1230,35 @@
       if (k === 0 && p.vis && p.blk.type !== 'opaque') {
         return commitLines(i, i, [{ blk: { type: 'p' }, chars: [] }, { blk: p.blk, chars: p.chars }], { line: i + 1, col: 0 }, 'enter');
       }
+      // Return at the end of an open toggle's head, with lines under it: a new first line inside
+      // it, like Notion. Return again on that empty line does nothing (it would end the toggle).
+      if (p.blk.type === 'toggle' && p.blk.open !== false && k === p.vis.length && i + 1 < lines.length && !endsFold(i + 1)) {
+        commitLines(i, i, [{ md: lines[i] }, { blk: { type: 'p' }, chars: [] }], { line: i + 1, col: 0 }, 'enter');
+        childLine = i + 1;
+        drawn = null;
+        render();
+        return;
+      }
+      if (isChildLine(i)) return;
       // Enter on a closed toggle opens it, so the new line isn't born hidden.
       if (p.blk.type === 'toggle' && p.blk.open === false) {
         return commitLines(i, i, [{ blk: { type: 'toggle', open: true }, chars: p.chars.slice(0, k) }, { blk: { type: 'p' }, chars: p.chars.slice(k) }], { line: i + 1, col: 0 }, 'enter');
       }
     }
     editVis(sel.start, sel.end, [{ chars: [] }, { blk: soft ? { type: 'p' } : continuation(p.blk), chars: [] }], 'enter', '\n');
+  }
+
+  // The caret left a toggle's new first line while it was still empty: the line goes (left
+  // there, it would end the toggle and drop what it holds out of it).
+  function dropChildLine() {
+    const i = childLine;
+    childLine = -1;
+    if (i <= 0 || i >= lines.length || P[i].vis || P[i].blk.type !== 'p' || lines[i] !== '') { drawn = null; render(); return; }
+    const at = vstarts[i];
+    const move = (v) => (v > at ? v - 1 : v);
+    const keep = { start: move(sel.start), end: move(sel.end) };
+    applyMd(starts[i] - 1, starts[i], '', keep, 'enter');
+    applySel();
   }
 
   /* ---------- Formatting commands ---------- */
@@ -2090,6 +2118,7 @@
     },
     setText(t, opts) {
       picked = null;
+      childLine = -1;
       setModel(String(t || ''));
       const v = opts && opts.caret != null ? mdToVis(opts.caret) : vlength();
       sel = { start: v, end: v, backward: false };
