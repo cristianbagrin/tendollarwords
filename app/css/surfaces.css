@@ -640,3 +640,56 @@ html.drafts-moving .bench { transition: left 300ms var(--spring), opacity 400ms 
 @keyframes reel-in { from { opacity: 0; transform: scale(.94); } }
 @keyframes reel-land { 0% { transform: scale(1.06); } 100% { transform: scale(1); } }
 @keyframes ring-draw { to { stroke-dashoffset: 0; } }
+
+/* Reordering parts on the project's page. */
+.parts-list { position: relative; }
+.part.is-dragged { opacity: .45; }
+.is-dragging-part, .is-dragging-part * { cursor: grabbing !important; user-select: none; }
+.part-drop { position: absolute; left: 8px; right: 8px; height: 2px; border-radius: 1px; background: var(--blue); pointer-events: none; }
+.part-drop[hidden] { display: none; }
+
+/* A part ends with its neighbors and its project: ‹ Chapter 2 · 3 of 8 BOOK · Chapter 4 › */
+.parts.is-nav-only { padding-top: var(--s4); }
+.part-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+.parts:not(.is-nav-only) .part-nav { margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--rule); }
+.pn-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--ink-2); font: 400 15px/1 var(--font-serif); transition: transform var(--press-t) ease-out;
+}
+.pn-btn .icon { flex: none; width: 14px; height: 14px; color: var(--ink-3); }
+.pn-prev { justify-self: start; }
+.pn-next { justify-self: end; }
+.pn-add { font: 500 13.5px/1 var(--font-ui); }
+.pn-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pn-up {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; max-width: 220px; padding: 5px 10px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--ink-3); font: 500 11.5px/1.1 var(--font-ui); transition: transform var(--press-t) ease-out;
+}
+.pn-proj { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font: 400 12.5px/1.2 var(--font-serif); }
+.pn-of { font-variant-numeric: tabular-nums; }
+.pn-btn:not(.is-empty):active, .pn-up:active { transform: scale(.97); background: var(--press); }
+@media (hover: hover) and (pointer: fine) { .pn-btn:not(.is-empty):hover, .pn-up:hover { background: var(--hover); color: var(--ink); } }
+@media (max-width: 600px) { .pn-btn { height: 44px; padding: 0 8px; font-size: 14px; } .pn-up { max-width: 120px; } }
+
+/* Read as one: its contents, and a pencil beside each part that opens it. */
+.reader-sec { scroll-margin-top: var(--s5); }
+.reader-head { position: relative; }
+.reader-edit {
+  position: absolute; top: 50%; right: calc(100% + 8px); display: grid; place-items: center; width: 32px; height: 32px; margin-top: -16px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--ink-3); opacity: .5; transition: opacity 120ms ease, transform var(--press-t) ease-out;
+}
+.reader-edit .icon { width: 15px; height: 15px; }
+.reader-edit:active { transform: scale(.94); background: var(--press); }
+.reader-sec:hover .reader-edit, .reader-edit:focus-visible { opacity: 1; }
+@media (max-width: 760px) { .reader-head { padding-right: 40px; } .reader-edit { right: 0; opacity: .7; } }
+.reader-toc { margin: 1.6em 0 2.4em; padding: var(--s4) 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font: 400 15px/1.4 var(--font-ui); }
+.reader-toc-title { margin: 0 0 .6em; font: 600 12.5px/1 var(--font-ui); color: var(--ink-2); letter-spacing: .02em; }
+.reader-toc ol { list-style: none; margin: 0; padding: 0; counter-reset: toc; }
+.reader-toc button {
+  display: flex; align-items: baseline; gap: 12px; width: 100%; min-height: 34px; padding: 6px 8px calc(6px) calc(8px + var(--depth, 0) * 18px); border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--ink); text-align: left; font: 400 16px/1.35 var(--font-serif);
+}
+.reader-toc button:active { background: var(--press); }
+@media (hover: hover) and (pointer: fine) { .reader-toc button:hover { background: var(--hover); } .reader-edit:hover { background: var(--hover); color: var(--ink); } }
+.reader-toc-name { flex: 1; min-width: 0; }
+.reader-toc-cost { flex: none; color: var(--ink-3); font: 400 12.5px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
