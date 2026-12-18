@@ -1684,7 +1684,7 @@
     if (key === 'z' && !e.shiftKey && !e.altKey) undo();
     else if ((key === 'z' && e.shiftKey) || (key === 'y' && !IS_MAC)) redo();
     else if (readOnly) done = false;
-    else if (key === 'k' && !e.altKey && !e.shiftKey) linkPrompt();
+    else if (key === 'k' && !e.altKey && !e.shiftKey && !picked) linkPrompt(); // picked blocks: ⌘K is the palette
     else if (key === 'enter' && e.shiftKey) { const i = vLineOf(sel.start); if (P[i].blk.type === 'toggle') toggleFold(i); else toggleTodo(i); }
     else done = false;
     if (done) e.preventDefault();
