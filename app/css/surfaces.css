@@ -204,6 +204,7 @@ html.is-dragging-draft, html.is-dragging-draft * { cursor: grabbing !important; 
 .chip-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
 .s-idea { --c: var(--st-idea); } .s-drafting { --c: var(--st-drafting); } .s-editing { --c: var(--st-editing); } .s-done { --c: var(--st-done); }
 .chip.t-status { border-radius: 10px; padding: 0 8px 0 7px; background: color-mix(in srgb, var(--c) 13%, var(--paper)); color: color-mix(in srgb, var(--c) 60%, var(--ink)); }
+.chip.t-parts { background: transparent; color: var(--ink-3); font-weight: 400; font-variant-numeric: tabular-nums; }
 .chip.t-tag { background: transparent; box-shadow: inset 0 0 0 1px var(--rule-2); }
 .chip.t-tag.is-empty { box-shadow: none; color: var(--ink-3); font-weight: 400; opacity: 0; }
 .chip.t-tag.is-empty::before { content: "+"; }
@@ -333,7 +334,7 @@ html.is-dragging-draft, html.is-dragging-draft * { cursor: grabbing !important; 
 .spine-crumbs { display: inline-flex; align-items: center; min-width: 0; flex: 0 1 auto; }
 .spine-crumbs[hidden] { display: none; }
 .crumb {
-  display: inline-flex; align-items: center; min-width: 0; max-width: 18ch; height: 30px; padding: 0 2px 0 6px; border: 0; border-radius: var(--r-sm);
+  display: inline-flex; align-items: center; min-width: 0; max-width: 24ch; height: 30px; padding: 0 2px 0 6px; border: 0; border-radius: var(--r-sm);
   background: transparent; color: var(--ink-3); font: italic 400 15px/1 var(--font-serif);
 }
 .crumb::after { content: "›"; flex: none; padding: 0 2px 0 6px; font-style: normal; color: var(--ink-3); }

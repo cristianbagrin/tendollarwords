@@ -143,6 +143,16 @@
     return [st, dt].concat(tg);
   }
 
+  // A project's row says how many parts it holds; a tap shows or hides them.
+  function partsChip(d, kids, open) {
+    const b = el('button', { type: 'button', class: 'chip t-parts', 'aria-expanded': String(!!open), 'aria-label': (open ? 'Hide ' : 'Show ') + 'its ' + kids + (kids === 1 ? ' part' : ' parts') },
+      el('span', { class: 'chip-text', text: kids + (kids === 1 ? ' part' : ' parts') }));
+    b.addEventListener('click', (e) => { e.stopPropagation(); setOpenRow(d.id, !open); render(); });
+    return b;
+  }
+
+  const withParts = (list, chip) => (chip ? list.slice(0, 2).concat(chip, list.slice(2)) : list);
+
   /* ---------- Rows ---------- */
   function rowMenu(anchor, d) {
     const kids = Store.children(d.id).length;
@@ -192,7 +202,7 @@
     }
     const li = el('li', { class: 'dr-row' + (is ? ' is-current' : '') + (kids ? ' has-parts' : '') + (part ? ' is-part' : ''), dataset: { id: d.id }, style: '--depth:' + (o.depth || 0) },
       el('div', { class: 'dr-line' }, twisty, btn, kids && o.flat ? el('span', { class: 'dr-sub', text: String(kids) }) : null, dot, more),
-      part ? null : el('div', { class: 'dr-props' }, chips(d)));
+      part ? null : el('div', { class: 'dr-props' }, withParts(chips(d), kids && !o.flat ? partsChip(d, kids, open) : null)));
     li.addEventListener('click', () => { if (!suppressClick()) openDraft(d.id); });
     if (o.draggable) li.addEventListener('pointerdown', (e) => armDrag(e, li, d));
     return li;
