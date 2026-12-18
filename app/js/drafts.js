@@ -288,13 +288,15 @@
 
   /* ---------- The view menu: group, sort, filter ---------- */
   function viewMenu(anchor) {
-    const items = [{ type: 'head', label: 'Group' }].concat(GROUPS.map(([k, label]) => ({ label, value: 'g:' + k, checked: view.group === k })));
+    // The filter first (the button is Filter, and the menu scrolls past its height), then Group and Sort.
+    const items = [{ type: 'head', label: 'Show only' }];
+    for (const s of STATUS) items.push({ label: S_LABEL[s], value: 'f:' + s, checked: view.status.includes(s) });
+    for (const t of allTags()) items.push({ label: t, value: 't:' + t, checked: view.tags.includes(t), icon: 'type' });
+    items.push({ type: 'sep' }, { type: 'head', label: 'Group' });
+    for (const [k, label] of GROUPS) items.push({ label, value: 'g:' + k, checked: view.group === k });
     const note = (k) => (view.sort === k ? (view.dir === 'asc' ? 'oldest first' : 'newest first') : '');
     items.push({ type: 'sep' }, { type: 'head', label: 'Sort' });
     for (const [k, label] of SORTS) items.push({ label, value: 's:' + k, checked: view.sort === k, note: k === 'title' || k === 'order' ? '' : note(k) });
-    items.push({ type: 'sep' }, { type: 'head', label: 'Show only' });
-    for (const s of STATUS) items.push({ label: S_LABEL[s], value: 'f:' + s, checked: view.status.includes(s) });
-    for (const t of allTags()) items.push({ label: t, value: 't:' + t, checked: view.tags.includes(t), icon: 'type' });
     menu(anchor, items, (it, btn) => {
       const [kind, v] = [it.value.slice(0, 1), it.value.slice(2)];
       if (kind === 'g') { view.group = v; saveView(); render(); return false; }
@@ -760,7 +762,7 @@
     const tool = (ic, label, run, cls) => { const b = el('button', { type: 'button', class: 'dr-act' + (cls ? ' ' + cls : ''), 'aria-label': label }, icon(ic)); b.addEventListener('click', () => run(b)); return b; };
     searchBtn = tool('search', 'Search', toggleSearch, 'is-search');
     searchBtn.setAttribute('aria-pressed', 'false');
-    viewBtn = tool('filter', 'Group, sort and filter', viewMenu);
+    viewBtn = tool('filter', 'Filter, group and sort', viewMenu);
     viewBtn.setAttribute('aria-haspopup', 'menu');
     const capture = () => { closeIfOver(); TDW.Ideas.capture(); };
     // The first button makes what the tab lists: a draft, or an idea.

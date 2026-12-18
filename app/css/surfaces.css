@@ -482,12 +482,12 @@ html.is-dragging-draft, html.is-dragging-draft * { cursor: grabbing !important; 
 @media (hover: hover) and (pointer: fine) { .key-set:hover { background: var(--hover); color: var(--ink); } }
 .key-set.is-empty { opacity: 0; padding: 0 7px; }
 .key-set.is-empty:focus-visible { opacity: 1; }
-@media (hover: hover) and (pointer: fine) { .keys-row:hover .key-set.is-empty { opacity: 1; } }
+@media (hover: hover) and (pointer: fine) { .keys-row:hover .key-set.is-empty, .st-key-row:hover .key-set.is-empty { opacity: 1; } }
 .key-set.is-recording { padding: 0 8px; background: var(--blue-wash); color: var(--blue); font-weight: 600; box-shadow: inset 0 0 0 1px var(--blue-mark); }
 .key-reset { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--ink-3); opacity: 0; }
 .key-reset .icon { width: 12px; height: 12px; }
 .key-reset:focus-visible { opacity: 1; }
-@media (hover: hover) and (pointer: fine) { .keys-row:hover .key-reset { opacity: 1; } }
+@media (hover: hover) and (pointer: fine) { .keys-row:hover .key-reset, .st-key-row:hover .key-reset { opacity: 1; } }
 @media (hover: hover) and (pointer: fine) { .key-reset:hover { background: var(--hover); color: var(--ink); } }
 
 /* ---------- The margin's content in a sheet (narrow layout) ---------- */
