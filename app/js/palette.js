@@ -78,6 +78,8 @@
       { group: 'Share', label: 'Post to X', icon: 'x', run: () => TDW.Desk.postTo('x'), words: 'twitter publish tweet thread' },
       { group: 'Share', label: 'Post to Threads', icon: 'at', run: () => TDW.Desk.postTo('threads'), words: 'meta instagram publish thread' },
       { group: 'Share', label: 'Post to LinkedIn', icon: 'linkedin', run: () => TDW.Desk.postTo('linkedin'), words: 'publish share' },
+      TDW.Companion ? { group: 'App', label: 'Writing companion', icon: 'companion', state: TDW.Companion.isOn() ? 'On' : 'Off', on: TDW.Companion.isOn(), desc: 'Penny writes beside you: stints, goals, letters, breaks', run: () => TDW.Companion.setOn(!TDW.Companion.isOn()), words: 'penny body double company focus pomodoro break timer rest goals letters mail desk stint word count little writer' } : null,
+      TDW.Companion && TDW.Companion.isOn() ? { group: 'App', label: 'Penny’s desk', icon: 'companion', run: () => TDW.Companion.open(), words: 'companion letters mail goals jar earnings lifetime total words written shop stint break' } : null,
       { group: 'App', label: 'Settings', icon: 'gear', keys: K('settings'), run: () => TDW.Dialogs.openSettings(), words: 'preferences account gemini sound font theme dark' },
       { group: 'App', label: 'Review marks', icon: 'marker', state: st.settings.marks === 'highlighter' ? 'Highlighter' : 'Pencil', run: () => app().updateSettings({ marks: st.settings.marks === 'highlighter' ? 'pencil' : 'highlighter' }), words: 'highlight underline color hemingway' },
       { group: 'App', label: 'Theme', icon: 'contrast', note: { auto: 'System', light: 'Light', dark: 'Dark' }[app().themeSetting(st.settings)], page: 'theme', words: 'dark light night appearance' },

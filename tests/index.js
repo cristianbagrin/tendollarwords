@@ -20,3 +20,4 @@ require('./project.test.js');
 require('./version.test.js');
 require('./sync-safety.test.mjs');
 require('./site.test.mjs');
+require('./companion.test.js');

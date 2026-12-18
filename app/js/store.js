@@ -21,6 +21,8 @@
     // What each paragraph costs, in the gutter (off: only what is extra shows); the bench under the
     // page; motion and sounds for cuts, trims and challenges; shortcuts changed from their defaults.
     paragraphCost: false, bench: true, effects: true, effectSounds: true, keys: {},
+    // The writing companion (companion.js): off until turned on; its ledger syncs as one setting.
+    companion: false, companionStint: 250, companionRest: 'off', companionLog: {},
     highlights: { spelling: true, veryHard: true, hard: true, complex: true, passive: true, adverb: true, qualifier: true }
   };
   const PREFIX = 'tdw.draft.';

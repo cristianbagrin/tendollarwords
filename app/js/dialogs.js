@@ -354,6 +354,9 @@
           ['A draft whose status is Drafting turns the switch on by itself. The palette turns it on or off for any draft.']),
         switchRow('Show what each paragraph costs', !!s.paragraphCost, (on) => update({ paragraphCost: on }), 'In the gutter, above each paragraph. Off, the gutter shows only what is extra.'),
         switchRow('Keep the line you’re typing in the middle', !!s.typewriterScroll, (on) => update({ typewriterScroll: on }), 'While you write, not while you review.')),
+      group(switchRow('A writing companion', !!s.companion, (on) => update({ companion: on }),
+        ['Penny sits in the corner and types while you type, and dozes when you stop. Every word fills her page and puts $10 in her jar; finished stints bring letters from readers, between pieces, never during one.',
+          'Press her for her desk: the stint size, breaks (25 or 50 minutes), goals, mail and what the jar buys. She never reads your words, only counts them.'])),
       caption('Your dictionary'),
       group(el('div', { class: 'st-row is-stack' }, dictionaryField()))
     ];
@@ -567,7 +570,7 @@
      the sections a strip of chips under its title. */
   const LOOK_DEFAULTS = { theme: 'light', pageFont: 'serif', marks: 'pencil' };
   const RESETS = {
-    writing: ['defaultBudget', 'defaultFormat', 'noBackspace', 'paragraphCost', 'typewriterScroll'],
+    writing: ['defaultBudget', 'defaultFormat', 'noBackspace', 'paragraphCost', 'typewriterScroll', 'companion', 'companionStint', 'companionRest'],
     review: ['fixHighlights', 'highlights'],
     tidy: ['tidy'],
     look: ['theme', 'pageFont', 'textSize', 'marks', 'bench', 'effects'],
