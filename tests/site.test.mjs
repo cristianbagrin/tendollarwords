@@ -36,7 +36,8 @@ test('scripts and the page head are not editable, and edits are cleaned', () => 
 test('pages never include inline scripts (strict CSP) and send app users on from the head', () => {
   for (const [, , file] of PAGES) {
     const html = read(`app${file}`);
-    assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)/i, file);
+    // Data for search engines (JSON-LD) isn't a script the CSP runs.
+    assert.doesNotMatch(html, /<script(?![^>]*\s(src=|type="application\/ld\+json"))/i, file);
     assert.match(html, /<script src="\/site\/site\.js"><\/script>/);
   }
   assert.match(read('app/site/site.js'), /indexOf\('tdw\.'\) === 0/);

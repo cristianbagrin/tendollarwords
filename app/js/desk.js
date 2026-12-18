@@ -160,7 +160,7 @@
     ['As you type', [['#', 'Heading (## and ### smaller)'], ['-', 'Bullet'], ['1.', 'Numbered list'], ['[]', 'To-do'], ['>', 'Quote'], ['---', 'Divider (in X, a new post)'], ['**word**', 'Bold'], ['*word*', 'Italic'], ['++word++', 'Underline']]]
   ];
   const K = () => TDW.Keys;
-  let recording = null; // { id, stop }
+  let recording = null; // { id, onKey, redraw }
 
   function saveKeys() { app().updateSettings({ keys: K().custom() }); }
 
@@ -170,10 +170,11 @@
     recording = null;
     window.removeEventListener('keydown', r.onKey, true);
     K().pause(false);
-    drawSheet();
+    r.redraw();
   }
 
-  function record(id) {
+  // Listen for the next keys pressed for one action. redraw: what shows the list (the sheet, or Settings).
+  function record(id, redraw) {
     stopRecording();
     const onKey = (e) => {
       e.preventDefault();
@@ -187,21 +188,34 @@
       K().set(id, combo);
       saveKeys();
       stopRecording();
-      if (other) UI.toast('“' + other.label + '” gave up ' + UI.keys(combo) + '.', { label: 'Undo', run: () => { K().load(before); saveKeys(); drawSheet(); } });
+      if (other) UI.toast('“' + other.label + '” gave up ' + UI.keys(combo) + '.', { label: 'Undo', run: () => { K().load(before); saveKeys(); redraw(); } });
     };
-    recording = { id, onKey };
+    recording = { id, onKey, redraw };
     K().pause(true);
     window.addEventListener('keydown', onKey, true);
-    drawSheet();
+    redraw();
   }
 
-  function keyButton(a) {
+  function keyButton(a, redraw) {
     const on = recording && recording.id === a.id;
     const combo = K().combo(a.id);
-    const b = UI.el('button', { type: 'button', class: 'key-set' + (on ? ' is-recording' : '') + (combo ? '' : ' is-empty'), 'aria-label': a.label + ': ' + (combo ? UI.keys(combo) : 'no shortcut') + '. Change', dataset: { id: a.id } },
+    const b = UI.el('button', { type: 'button', id: 'key-' + a.id, class: 'key-set' + (on ? ' is-recording' : '') + (combo ? '' : ' is-empty'), 'aria-label': a.label + ': ' + (combo ? UI.keys(combo) : 'no shortcut') + '. Change', dataset: { id: a.id } },
       on ? 'Press keys' : combo ? UI.kbd(combo) : 'Set');
-    b.addEventListener('click', () => { if (on) stopRecording(); else record(a.id); });
+    b.addEventListener('click', () => { if (on) stopRecording(); else record(a.id, redraw); });
     return b;
+  }
+
+  // Every shortcut by group, for the sheet and for Settings: [{ title, rows: [{ label, cell }] }].
+  // On a phone, what you can type instead (there are no shortcuts to change).
+  function keyGroups(redraw) {
+    const el = UI.el;
+    if (UI.device.phone) return PHONE.map(([title, rows]) => ({ title, rows: rows.map(([k, what]) => ({ label: what, cell: el('kbd', { text: k }) })) }));
+    const names = [...new Set(K().LIST.map((a) => a.group))];
+    const groups = names.map((g) => ({ title: g, rows: K().LIST.filter((a) => a.group === g).map((a) => ({ label: a.label, cell: el('span', { class: 'key-cell' },
+      K().isDefault(a.id) ? null : el('button', { type: 'button', class: 'key-reset', 'aria-label': 'Back to the default for ' + a.label, onclick: () => { K().set(a.id, null); saveKeys(); redraw(); } }, UI.icon('undo')),
+      keyButton(a, redraw)) })) }));
+    groups.push({ title: 'Fixed', rows: FIXED.map(([k, what]) => ({ label: what, cell: UI.kbd(k) })) });
+    return groups;
   }
 
   function drawSheet() {
@@ -210,18 +224,8 @@
     const top = sheet.scrollTop;
     const close = el('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Close' }, UI.icon('close'));
     close.addEventListener('click', () => UI.dismiss(sheet));
-    let groups;
-    if (UI.device.phone) {
-      groups = PHONE.map(([title, rows]) => el('section', { class: 'keys-group' }, el('h3', { text: title }), rows.map(([k, what]) => el('div', { class: 'keys-row' }, el('span', { text: what }), el('kbd', { text: k })))));
-    } else {
-      const names = [...new Set(K().LIST.map((a) => a.group))];
-      groups = names.map((g) => el('section', { class: 'keys-group' }, el('h3', { text: g }),
-        K().LIST.filter((a) => a.group === g).map((a) => el('div', { class: 'keys-row' }, el('span', { text: a.label }),
-          el('span', { class: 'key-cell' },
-            K().isDefault(a.id) ? null : el('button', { type: 'button', class: 'key-reset', 'aria-label': 'Back to the default for ' + a.label, onclick: () => { K().set(a.id, null); saveKeys(); drawSheet(); } }, UI.icon('undo')),
-            keyButton(a))))));
-      groups.push(el('section', { class: 'keys-group' }, el('h3', { text: 'Fixed' }), FIXED.map(([k, what]) => el('div', { class: 'keys-row' }, el('span', { text: what }), UI.kbd(k)))));
-    }
+    const groups = keyGroups(drawSheet).map((g) => el('section', { class: 'keys-group' }, el('h3', { text: g.title }),
+      g.rows.map((r) => el('div', { class: 'keys-row' }, el('span', { text: r.label }), r.cell))));
     const changed = !UI.device.phone && Object.keys(K().custom()).length > 0;
     sheet.replaceChildren(el('div', { class: 'grabber', 'aria-hidden': 'true' }),
       el('div', { class: 'dlg-head sheet-drag' }, el('h2', { id: 'keys-title', text: 'Shortcuts' }),
@@ -251,6 +255,6 @@
       TDW.Keys.on('shortcuts', () => { if (document.querySelector('dialog[open]:modal') && !(sheet && sheet.open)) return false; toggleSheet(); });
       setTimeout(movedNotice, 1200);
     },
-    save, openFile, backup, restore, post, postTo, postToX: () => postTo('x'), toggleSheet, SITES
+    save, openFile, backup, restore, post, postTo, postToX: () => postTo('x'), toggleSheet, keyGroups, stopRecording, SITES
   };
 })();

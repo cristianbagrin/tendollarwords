@@ -479,13 +479,14 @@
   }
 
   /* ---------- Shortcuts ---------- */
+  // Every shortcut, right here: press one to change it (the next keys you press), ↺ to put it back.
+  // On a phone, what you can type instead. ⌘/ still opens the same list on its own.
   function shortcutsSection() {
-    const open = () => { dismiss(settingsDlg); setTimeout(() => TDW.Desk.toggleSheet(), 130); };
-    const combo = TDW.Keys && TDW.Keys.combo ? TDW.Keys.combo('shortcuts') : '';
-    if (device.phone) return [group(goRow('Typing shortcuts', open, { end: el('span', { class: 'st-go-note', text: '# - 1. [] > ---' }) }))];
-    const changedN = TDW.Keys && TDW.Keys.custom ? Object.keys(TDW.Keys.custom()).length : 0;
-    return [group(goRow('See and change shortcuts', open, { end: el('span', { class: 'st-go-end' },
-      changedN ? el('span', { class: 'st-go-note', text: changedN === 1 ? 'One changed' : changedN + ' changed' }) : null, combo ? kbd(combo) : null) }))];
+    if (!TDW.Desk || !TDW.Desk.keyGroups) return [];
+    return TDW.Desk.keyGroups(() => refreshSettings(true)).flatMap((g) => [
+      caption(g.title),
+      group(g.rows.map((r) => el('div', { class: 'st-row st-key-row' }, el('div', { class: 'st-lab' }, el('span', { text: r.label })), el('div', { class: 'st-ctl' }, r.cell))))
+    ]);
   }
 
   /* ---------- About ---------- */
@@ -677,7 +678,8 @@
 
   /* ---------- One page: which section is in view, and the jump to one ---------- */
   function mark() {
-    settingsDlg.querySelectorAll('.st-toc-item').forEach((b) => b.setAttribute('aria-current', String(b.dataset.k === section)));
+    // One stop for Tab in the list (the arrows move within it).
+    settingsDlg.querySelectorAll('.st-toc-item').forEach((b) => { b.setAttribute('aria-current', String(b.dataset.k === section)); b.tabIndex = b.dataset.k === section ? 0 : -1; });
     // The phone's strip keeps the current chip in view.
     const on = settingsDlg.querySelector('.st-toc-item[aria-current="true"]');
     const toc = on && on.parentElement;
@@ -714,7 +716,9 @@
 
   /* ---------- Search: every row whose words (with its section's name) hold all the words typed ---------- */
   const words = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, '').split(/[^a-z0-9$#]+/).filter(Boolean);
-  const textOf = (n) => [n.textContent || '', ...[...n.querySelectorAll('[aria-label]')].map((x) => x.getAttribute('aria-label'))].join(' ');
+  // A row is found by what it shows and its controls' names; not by its "?" ("About …" on every one).
+  const textOf = (n) => [...n.childNodes].map((c) => (c.nodeType === 1 && c.matches('.help, .help-pop') ? '' : c.nodeType === 1 ? textOf(c) : c.textContent || '')).join(' ')
+    + ' ' + (n.nodeType === 1 && n.hasAttribute('aria-label') && !n.matches('.help') ? n.getAttribute('aria-label') : '');
   const hits = (ws, ...texts) => { const have = words(texts.join(' ')); return ws.every((w) => have.some((h) => h.startsWith(w))); };
   function setQuery(v) {
     const had = words(query).length > 0;
@@ -799,7 +803,7 @@
     // A window on a computer; a sheet from the bottom on a phone.
     settingsDlg.classList.toggle('no-sheet', !phoneLayout());
     drawSettings();
-    present(settingsDlg, { onDismiss: () => TDW.Editor.focus() });
+    present(settingsDlg, { onDismiss: () => { if (TDW.Desk && TDW.Desk.stopRecording) TDW.Desk.stopRecording(); TDW.Editor.focus(); } });
     jump(section, false);
     if (k === 'ai') { const f = settingsDlg.querySelector('.st-key'); if (f) f.focus({ preventScroll: true }); }
     else if (k === 'account' && !device.touch) { const f = $('acct-email'); if (f && !f.value) f.focus({ preventScroll: true }); }
