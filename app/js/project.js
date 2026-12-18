@@ -104,8 +104,9 @@
   /* The whole project as one Markdown manuscript: the project's name as a heading, its text,
      then every part in reading order under its name (## for a part, ### deeper). A part whose
      text already opens with that name as a heading doesn't get it twice. textOf(d) gives the
-     text to use (ghosts already out). */
-  function manuscript(root, parts, textOf) {
+     text to use (ghosts already out). `sections`, if given, gets each draft's own piece in
+     order ({ d, md }), for the reader's contents. */
+  function manuscript(root, parts, textOf, sections) {
     const out = [];
     const add = (d, level) => {
       const name = nameOf(d);
@@ -127,8 +128,13 @@
       }).join('\n');
       out.push(toParagraphs(body));
     };
-    add(root, 1);
-    for (const p of parts) add(p.d || p, Math.min(3, 2 + (p.depth || 0)));
+    const piece = (d, level, depth) => {
+      const from = out.length;
+      add(d, level);
+      if (sections) sections.push({ d, depth, md: out.slice(from).join('\n\n').replace(/\n{3,}/g, '\n\n').trim() });
+    };
+    piece(root, 1, -1);
+    for (const p of parts) piece(p.d || p, Math.min(3, 2 + (p.depth || 0)), p.depth || 0);
     return out.join('\n\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
   }
 
@@ -236,30 +242,137 @@
   function renderParts() {
     if (!partsEl) return;
     const d = openDraft();
-    const kids = d ? Store().children(d.id) : [];
-    partsEl.hidden = !kids.length;
-    if (!kids.length) { partsEl.replaceChildren(); return; }
+    const S = Store();
+    const kids = d ? S.children(d.id) : [];
+    const parent = d && d.parentId ? S.getDraft(d.parentId) : null;
+    partsEl.hidden = !kids.length && !parent;
+    totalEl = null;
+    if (partsEl.hidden) { partsEl.replaceChildren(); return; }
     const { el, icon } = TDW.UI;
     forget();
-    totalEl = el('span', { class: 'parts-total' });
-    const rows = kids.map((p, k) => {
-      const n = Store().children(p.id).length;
-      const b = el('button', { type: 'button', class: 'part', dataset: { id: p.id } },
-        el('span', { class: 'part-n', text: String(k + 1) }),
-        el('span', { class: 'part-name', text: nameOf(p) }),
-        n ? el('span', { class: 'part-sub', text: n + (n === 1 ? ' part' : ' parts') }) : null,
-        el('span', { class: 'status-dot s-' + p.status, role: 'img', 'aria-label': STATUS_LABEL[p.status] }),
-        el('span', { class: 'part-cost', text: money(wordsOf(p) * 10) }));
-      b.addEventListener('click', () => app().openDraft(p.id));
-      return el('li', null, b);
-    });
-    partsEl.replaceChildren(
-      el('div', { class: 'parts-head' },
-        el('h2', { class: 'parts-title', text: 'Parts' }), totalEl,
-        el('button', { type: 'button', class: 'parts-read', onclick: () => read(d.id) }, icon('book'), el('span', { text: 'Read as one' }))),
-      el('ol', { class: 'parts-list' }, rows),
-      el('button', { type: 'button', class: 'parts-new', onclick: () => newPart(d.id) }, icon('plus'), el('span', { text: 'New part' })));
+    const out = [];
+    if (kids.length) {
+      totalEl = el('span', { class: 'parts-total' });
+      const rows = kids.map((p, k) => {
+        const n = S.children(p.id).length;
+        const b = el('button', { type: 'button', class: 'part', dataset: { id: p.id }, 'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown' },
+          el('span', { class: 'part-n', text: String(k + 1) }),
+          el('span', { class: 'part-name', text: nameOf(p) }),
+          n ? el('span', { class: 'part-sub', text: n + (n === 1 ? ' part' : ' parts') }) : null,
+          el('span', { class: 'status-dot s-' + p.status, role: 'img', 'aria-label': STATUS_LABEL[p.status] }),
+          el('span', { class: 'part-cost', text: money(wordsOf(p) * 10) }));
+        b.addEventListener('click', () => { if (!dragBlocked()) app().openDraft(p.id); });
+        b.addEventListener('keydown', (e) => {
+          if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+          e.preventDefault();
+          reorder(d.id, p.id, k + (e.key === 'ArrowUp' ? -1 : 1), true);
+        });
+        b.addEventListener('pointerdown', (e) => armDrag(e, b, d.id, p.id));
+        return el('li', null, b);
+      });
+      out.push(
+        el('div', { class: 'parts-head' },
+          el('h2', { class: 'parts-title', text: 'Parts' }), totalEl,
+          el('button', { type: 'button', class: 'parts-read', onclick: () => read(d.id) }, icon('book'), el('span', { text: 'Read as one' }))),
+        el('ol', { class: 'parts-list' }, rows),
+        el('button', { type: 'button', class: 'parts-new', onclick: () => newPart(d.id) }, icon('plus'), el('span', { text: 'New part' })));
+    }
+    // A part ends with the way to its neighbors and back to its project: a book reads on.
+    if (parent) {
+      const sibs = S.children(parent.id);
+      const k = sibs.findIndex((x) => x.id === d.id);
+      const prev = sibs[k - 1], next = sibs[k + 1];
+      const side = (x, dir) => x
+        ? el('button', { type: 'button', class: 'pn-btn pn-' + dir, 'aria-label': (dir === 'prev' ? 'Previous part: ' : 'Next part: ') + nameOf(x), onclick: () => app().openDraft(x.id) },
+          dir === 'prev' ? icon('chevLeft') : null, el('span', { class: 'pn-name', text: nameOf(x) }), dir === 'next' ? icon('chevRight') : null)
+        : dir === 'next'
+          ? el('button', { type: 'button', class: 'pn-btn pn-next pn-add', onclick: () => newPart(parent.id, '', { after: d.id }) }, icon('plus'), el('span', { class: 'pn-name', text: 'Next part' }))
+          : el('span', { class: 'pn-btn pn-prev is-empty', 'aria-hidden': 'true' });
+      out.push(el('nav', { class: 'part-nav', 'aria-label': 'Parts of “' + nameOf(parent) + '”' },
+        side(prev, 'prev'),
+        el('button', { type: 'button', class: 'pn-up', 'aria-label': 'Open “' + nameOf(parent) + '”, part ' + (k + 1) + ' of ' + sibs.length, onclick: () => app().openDraft(parent.id) },
+          el('span', { class: 'pn-of', text: (k + 1) + ' of ' + sibs.length }), el('span', { class: 'pn-proj', text: nameOf(parent) })),
+        side(next, 'next')));
+    }
+    partsEl.classList.toggle('is-nav-only', !kids.length);
+    partsEl.setAttribute('aria-label', kids.length ? 'Parts' : 'Part of “' + nameOf(parent) + '”');
+    partsEl.replaceChildren(...out);
     drawTotal();
+  }
+
+  /* Reordering parts on the project's page: drag a row (a finger holds still a moment first), or
+     Alt+↑/↓ on a focused row. */
+  function reorder(parentId, id, index, keepFocus) {
+    const S = Store();
+    const sibs = S.children(parentId);
+    const from = sibs.findIndex((x) => x.id === id);
+    if (from < 0 || index < 0 || index >= sibs.length || index === from) return;
+    const was = S.getDraft(id).order;
+    try { S.move(id, { parentId, index }); } catch (_) { return; }
+    renderParts();
+    if (TDW.Drafts) TDW.Drafts.render();
+    if (keepFocus) { const b = partsEl.querySelector('.part[data-id="' + CSS.escape(id) + '"]'); if (b) b.focus(); }
+    app().did('moved a part', () => { try { S.move(id, { parentId, order: was }); } catch (_) { /* gone */ } renderParts(); if (TDW.Drafts) TDW.Drafts.render(); }, null);
+  }
+
+  let blockClickUntil = 0;
+  const dragBlocked = () => performance.now() < blockClickUntil;
+  function armDrag(e, btn, parentId, id) {
+    if (e.button !== 0) return;
+    const touch = e.pointerType !== 'mouse';
+    const a = { x: e.clientX, y: e.clientY, active: false, timer: 0, to: -1 };
+    const list = btn.closest('.parts-list');
+    const rows = () => [...list.querySelectorAll('.part')];
+    const start = () => {
+      a.active = true;
+      btn.classList.add('is-dragged');
+      document.documentElement.classList.add('is-dragging-part');
+      a.line = TDW.UI.el('div', { class: 'part-drop', 'aria-hidden': 'true' });
+      list.append(a.line);
+      if (navigator.vibrate) { try { navigator.vibrate(8); } catch (_) { /* fine */ } }
+    };
+    const track = (y) => {
+      const rs = rows();
+      let g = rs.length;
+      for (let i = 0; i < rs.length; i++) { const r = rs[i].getBoundingClientRect(); if (y < r.top + r.height / 2) { g = i; break; } }
+      const from = rs.indexOf(btn);
+      a.to = g > from ? g - 1 : g;
+      const lr = list.getBoundingClientRect();
+      const ref = g < rs.length ? rs[g].getBoundingClientRect().top : rs[rs.length - 1].getBoundingClientRect().bottom;
+      a.line.style.top = (ref - lr.top - 1) + 'px';
+      a.line.hidden = a.to === from;
+    };
+    const move = (ev) => {
+      if (!a.active) {
+        const far = Math.hypot(ev.clientX - a.x, ev.clientY - a.y);
+        if (touch) { if (far > 8) done(); return; }
+        if (far < 5) return;
+        start();
+      }
+      ev.preventDefault();
+      track(ev.clientY);
+    };
+    const noScroll = (ev) => { if (a.active) ev.preventDefault(); };
+    const done = (ev) => {
+      clearTimeout(a.timer);
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', done);
+      document.removeEventListener('pointercancel', done);
+      document.removeEventListener('touchmove', noScroll);
+      if (!a.active) return;
+      blockClickUntil = performance.now() + 350;
+      btn.classList.remove('is-dragged');
+      document.documentElement.classList.remove('is-dragging-part');
+      if (a.line) a.line.remove();
+      if (ev && ev.type === 'pointerup' && a.to >= 0) reorder(parentId, id, a.to);
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', done);
+    document.addEventListener('pointercancel', done);
+    if (touch) {
+      document.addEventListener('touchmove', noScroll, { passive: false });
+      a.timer = setTimeout(start, 380);
+    }
   }
 
   function drawTotal() {
@@ -389,7 +502,8 @@
     const parts = [];
     const walk = (id, depth) => { if (depth > 50) return; for (const c of S.children(id)) { parts.push({ d: c, depth }); walk(c.id, depth + 1); } };
     walk(rootId, 0);
-    return { root, parts, md: manuscript(root, parts, liveText) };
+    const sections = [];
+    return { root, parts, sections, md: manuscript(root, parts, liveText, sections) };
   }
 
   function fileName(name) {
@@ -434,8 +548,27 @@
       setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
       toast('Saved ' + fileName(name));
     };
+    // Each draft in its own section, so the contents can jump to it and its pencil can open it.
     const body = el('article', { class: 'reader-text' });
-    body.innerHTML = TDW.Formats.toHTML(m.md.replace(/\n\n/g, '\n'));
+    const secs = m.sections.map((x, k) => {
+      const sec = el('section', { class: 'reader-sec', id: 'rd-' + k });
+      sec.innerHTML = TDW.Formats.toHTML(x.md.replace(/\n\n/g, '\n'));
+      if (k) {
+        const pen = el('button', { type: 'button', class: 'reader-edit', 'aria-label': 'Edit “' + nameOf(x.d) + '”', onclick: () => { TDW.UI.dismiss(reader); app().openDraft(x.d.id); } }, icon('pencil'));
+        // Beside the part's heading (or its first line, when its name is its first sentence).
+        const head = sec.firstElementChild;
+        if (head) { head.classList.add('reader-head'); head.append(pen); } else sec.append(pen);
+      }
+      return sec;
+    });
+    // A book of several parts opens with its contents.
+    const toc = m.sections.length > 3 ? el('nav', { class: 'reader-toc', 'aria-label': 'Contents' },
+      el('div', { class: 'reader-toc-title', text: 'Contents' }),
+      el('ol', null, m.sections.slice(1).map((x, k) => el('li', { style: '--depth:' + x.depth },
+        el('button', { type: 'button', onclick: () => { const t = reader.querySelector('#rd-' + (k + 1)); if (t) t.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } },
+          el('span', { class: 'reader-toc-name', text: nameOf(x.d) }), el('span', { class: 'reader-toc-cost', text: money(wordsOf(x.d, liveText(x.d)) * 10) })))))) : null;
+    if (secs.length) { secs[0].append(...(toc ? [toc] : [])); }
+    body.append(...secs);
     reader.replaceChildren(
       el('header', { class: 'reader-bar' },
         el('button', { type: 'button', class: 'btn-icon reader-close', 'aria-label': 'Close', onclick: () => TDW.UI.dismiss(reader) }, icon('close')),
@@ -446,7 +579,7 @@
     TDW.UI.present(reader, { onDismiss: () => TDW.Editor.focus() });
     reader.querySelector('.reader-scroll').scrollTop = 0;
     reader._md = m.md;
-    reader.querySelector('.reader-close').focus({ preventScroll: true });
+    reader.querySelector('.reader-close').focus({ preventScroll: true, focusVisible: false });
   }
 
   function init() {

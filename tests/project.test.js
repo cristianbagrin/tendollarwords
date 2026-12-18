@@ -188,3 +188,13 @@ test('the project picker lists projects, then drafts, newest first; parts only w
   const ex2 = new Set([b.id].concat(ch.map((c) => c.id), [old.id, oldPart.id]));
   eq(names(P.pickRows(h(ex2), '')), ['[Drafts]', 'Loose Z', 'Loose A']);
 });
+
+test('the manuscript hands each draft its own piece, for the reader’s contents', () => {
+  const { P, b, ch } = book();
+  const secs = [];
+  const md = P.manuscript(b, ch.map((d) => ({ d, depth: 0 })), (d) => d.text, secs);
+  eq(secs.length, 6);
+  eq(secs[0].md, '# Book');
+  eq(secs[2].md, '## Chapter 2\n\nWords of chapter 2.');
+  eq(secs.map((x) => x.md).join('\n\n') + '\n', md);
+});
