@@ -400,13 +400,16 @@
   }
 
   function placeNear(node, r, align) {
-    const w = node.offsetWidth, h = node.offsetHeight;
+    const w = node.offsetWidth;
+    let h = node.offsetHeight;
     const vh = visibleBottom();
     let left = align === 'end' ? r.right - w : r.left;
     left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
-    let top = r.bottom + 6;
-    let below = true;
-    if (top + h > vh - 8 && r.top - h - 6 > 8) { top = r.top - h - 6; below = false; }
+    // Below if it fits, else above if it fits, else on the roomier side, cut to fit (it scrolls).
+    const room = { below: vh - 8 - (r.bottom + 6), above: r.top - 6 - 8 };
+    let below = h <= room.below || (h > room.above && room.below >= room.above);
+    if (h > room[below ? 'below' : 'above'] && node.classList.contains('menu')) { node.style.maxHeight = Math.max(120, room[below ? 'below' : 'above']) + 'px'; h = node.offsetHeight; }
+    let top = below ? r.bottom + 6 : r.top - h - 6;
     node.style.left = left + 'px';
     node.style.top = Math.max(8, top) + 'px';
     const ox = Math.max(0, Math.min(w, (r.left + r.right) / 2 - left));
@@ -433,6 +436,10 @@
     host.append(node);
     if (anchor.setAttribute && anchor.hasAttribute('aria-haspopup')) anchor.setAttribute('aria-expanded', 'true');
     placeNear(node, anchor.getBoundingClientRect(), opts && opts.align);
+    // More below the fold: a fade at the bottom says it scrolls.
+    const more = () => node.classList.toggle('is-more', node.scrollTop + node.clientHeight < node.scrollHeight - 2);
+    more();
+    node.addEventListener('scroll', more, { passive: true });
     const onDown = (e) => { if (!node.contains(e.target) && e.target !== anchor && !(anchor.contains && anchor.contains(e.target))) closeMenu(); };
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); openMenu.returnFocus = true; closeMenu(); return; }

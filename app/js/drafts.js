@@ -202,6 +202,7 @@
     }
     const li = el('li', { class: 'dr-row' + (is ? ' is-current' : '') + (kids ? ' has-parts' : '') + (part ? ' is-part' : ''), dataset: { id: d.id }, style: '--depth:' + (o.depth || 0) },
       el('div', { class: 'dr-line' }, twisty, btn, kids && o.flat ? el('span', { class: 'dr-sub', text: String(kids) }) : null, dot, more),
+      o.snip ? el('div', { class: 'dr-snip', text: o.snip }) : null,
       part ? null : el('div', { class: 'dr-props' }, withParts(chips(d), kids && !o.flat ? partsChip(d, kids, open) : null)));
     li.addEventListener('click', () => { if (!suppressClick()) openDraft(d.id); });
     if (o.draggable) li.addEventListener('pointerdown', (e) => armDrag(e, li, d));
@@ -243,7 +244,10 @@
         });
         out.push(el('li', { class: 'dr-group-row' }, b));
       }
-      if (!folded) for (const d of g.rows) out.push(rowOf(d, { flat: true, kids: Store.children(d.id).length }));
+      if (folded) continue;
+      // Searching: drafts named for the words first, then those with them in the text (with a line of it).
+      const rows = query ? g.rows.map((d) => ({ d, h: P().hit(d, query) })).sort((a, b) => b.h - a.h) : g.rows.map((d) => ({ d, h: 2 }));
+      for (const r of rows) out.push(rowOf(r.d, { flat: true, kids: Store.children(r.d.id).length, snip: r.h === 1 ? P().snippet(r.d, query) : '' }));
     }
     return list.length;
   }
@@ -821,7 +825,7 @@
       if (!g.claimed) {
         if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
         const wrongWay = g.mode === 'open' ? mx < 0 : mx > 0;
-        if (Math.abs(mx) < Math.abs(my) * 1.4 || wrongWay || drag) { stop(); return; }
+        if (Math.abs(mx) < Math.abs(my) * 1.4 || wrongWay || (drag && drag.active)) { stop(); return; }
         g.claimed = true;
         g.x0 = t.clientX - (mx > 0 ? 8 : -8) * 0; // the drawer starts where the finger is now: no jump
         g.base = dx == null ? (g.mode === 'open' ? -width() : 0) : dx;
@@ -851,14 +855,21 @@
       state = shown ? null : 'held'; // setState below sees a change and settles from here with the speed
       setState(shown ? 'held' : null, false, v);
     };
+    // Touch events always go to the element the finger first touched, even after a redraw takes it
+    // out of the page (then they no longer reach the document), so listen on that element itself.
     function stop() {
+      const t = g && g.target;
       g = null;
-      document.removeEventListener('touchmove', onMove, { passive: false });
-      document.removeEventListener('touchend', end);
-      document.removeEventListener('touchcancel', end);
+      if (!t) return;
+      t.removeEventListener('touchmove', onMove, { passive: false });
+      t.removeEventListener('touchend', end);
+      t.removeEventListener('touchcancel', end);
     }
     document.addEventListener('touchstart', (e) => {
-      if (!narrow() || e.touches.length !== 1 || drag || g) return;
+      // A gesture still set from an earlier touch is stale (its touchend was lost): settle it, start over.
+      if (g) { if (g.claimed) end(); else stop(); }
+      // A row armed for a long-press drag (drag set, not yet active) still lets a sideways swipe through.
+      if (!narrow() || e.touches.length !== 1 || (drag && drag.active)) return;
       const t = e.touches[0];
       const opened = state === 'held';
       if (!opened) {
@@ -872,10 +883,10 @@
         if (!(side.contains(e.target) || e.target === scrim)) return;
         if (e.target.closest('input, textarea, .menu')) return;
       }
-      g = { x0: t.clientX, y0: t.clientY, mode: opened ? 'close' : 'open', claimed: false, hist: [{ x: t.clientX, t: e.timeStamp }], w: side.offsetWidth };
-      document.addEventListener('touchmove', onMove, { passive: false });
-      document.addEventListener('touchend', end);
-      document.addEventListener('touchcancel', end);
+      g = { x0: t.clientX, y0: t.clientY, mode: opened ? 'close' : 'open', claimed: false, hist: [{ x: t.clientX, t: e.timeStamp }], w: side.offsetWidth, target: e.target };
+      e.target.addEventListener('touchmove', onMove, { passive: false });
+      e.target.addEventListener('touchend', end);
+      e.target.addEventListener('touchcancel', end);
     }, { passive: true });
   }
 

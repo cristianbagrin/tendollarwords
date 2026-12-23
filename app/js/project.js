@@ -195,14 +195,37 @@
     };
   }
 
+  // How a draft meets a search: 2 every word in its name or tags, 1 only with its text too, 0 not at all.
+  const wordsOfQuery = (q) => String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  function hit(d, q) {
+    const words = wordsOfQuery(q);
+    if (!words.length) return 2;
+    const head = (nameOf(d) + ' ' + d.tags.join(' ')).toLowerCase();
+    if (words.every((w) => head.includes(w))) return 2;
+    const body = String(d.text || '').toLowerCase();
+    return words.every((w) => head.includes(w) || body.includes(w)) ? 1 : 0;
+  }
+  // A line of the text around the first searched word that's in it, for a draft found by its text.
+  function snippet(d, q, width) {
+    let text = String(d.text || '').replace(/[#>*_`~\[\]]+/g, '').replace(/\s+/g, ' ').trim();
+    const name = nameOf(d);
+    if (name && text.toLowerCase().startsWith(name.toLowerCase() + ' ')) text = text.slice(name.length + 1); // the first line is the title
+    const low = text.toLowerCase();
+    const w = wordsOfQuery(q).find((x) => low.includes(x));
+    if (!w) return '';
+    const n = width || 64;
+    const at = low.indexOf(w);
+    let a = Math.max(0, at - Math.round(n / 3));
+    if (a > 0) { const sp = text.indexOf(' ', a); if (sp > -1 && sp < at) a = sp + 1; }
+    let b = Math.min(text.length, a + n);
+    if (b < text.length) { const sp = text.lastIndexOf(' ', b); if (sp > at + w.length) b = sp; }
+    return (a > 0 ? '…' : '') + text.slice(a, b) + (b < text.length ? '…' : '');
+  }
+
   function passes(d, view, q) {
     if (view.status && view.status.length && !view.status.includes(d.status)) return false;
     if (view.tags && view.tags.length && !d.tags.some((t) => view.tags.includes(t))) return false;
-    if (q) {
-      const hay = (nameOf(d) + ' ' + d.tags.join(' ')).toLowerCase();
-      if (!q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w))) return false;
-    }
-    return true;
+    return !q || hit(d, q) > 0;
   }
 
   function groups(list, view, h) {
@@ -617,7 +640,7 @@
   TDW.Project = {
     // Pure (tests)
     nameOf, wordsOf, cleanText, tree, dropAt, moveTargets, pickRows, manuscript, toParagraphs, parseIdea, ideaMatches,
-    passes, groups, compareBy, monthKey, STATUS_LABEL, STATUS_ORDER,
+    passes, hit, snippet, groups, compareBy, monthKey, STATUS_LABEL, STATUS_ORDER,
     // The app hands it the open draft like any module.
     init, load: renderParts, reload: renderParts, onText: drawTotal,
     render: renderParts, read, newPart, blocksToPart, blocksToDraft, chosenBlocks, projectWords, forget

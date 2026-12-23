@@ -43,7 +43,8 @@ dialog.settings:focus-visible { outline: none; }
 .st-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .st-head { position: absolute; z-index: 2; top: 14px; right: 14px; }
 .st-now { display: none; }
-.st-close { background: var(--canvas); }
+.st-body.is-scrolled { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 52px); mask-image: linear-gradient(to bottom, transparent, #000 52px); }
+dialog.settings.as-sheet .st-body.is-scrolled { -webkit-mask-image: none; mask-image: none; } /* the phone's × sits above, not over */
 .st-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 22px 32px 40px; }
 .st-sec + .st-sec { margin-top: 40px; }
 .st-sec > :last-child { margin-bottom: 0; }
