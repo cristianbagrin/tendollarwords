@@ -129,13 +129,19 @@
   function drawTally() {
     const dlg = $('tally');
     const tl = tally();
+    // Outside review the tally has no grade yet; work it out so the numbers match review.
+    if (tl.grade == null && tl.words && app().analyze && app().publishText) {
+      try { tl.grade = app().analyze(app().publishText()).grade; } catch (e) { /* leave it blank */ }
+    }
+    // Remember which control had focus, so rebuilding the popover keeps it there.
+    const had = dlg.contains(document.activeElement) && document.activeElement.dataset ? document.activeElement.dataset.k : null;
     const none = !tl.budget;
     const over = !none && tl.spent > tl.budget;
     const pct = tl.budget ? Math.min(1, tl.spent / tl.budget) : 0;
     const lens = app().state.mode === 'edit';
-    const custom = el('input', { type: 'number', min: '10', step: '10', inputmode: 'numeric', 'aria-label': 'Budget in dollars', value: none ? '' : String(tl.budget), placeholder: none ? 'Amount' : null });
+    const custom = el('input', { type: 'number', min: '10', step: '10', inputmode: 'numeric', 'aria-label': 'Budget in dollars', 'data-k': 'custom', value: none ? '' : String(tl.budget), placeholder: none ? 'Amount' : null });
     const form = el('form', { class: 'tally-custom' }, el('span', { class: 'money-input' }, el('span', { text: '$' }), custom),
-      el('button', { type: 'submit', class: 'btn-outline btn-sm', text: 'Set' }));
+      el('button', { type: 'submit', class: 'btn-outline btn-sm', text: 'Set', 'data-k': 'set' }));
     form.noValidate = true;
     form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -154,15 +160,19 @@
       el('div', { class: 'tally-budget' },
         el('div', { class: 'tally-label', text: 'Budget for this draft' }),
         el('div', { class: 'presets', role: 'group', 'aria-label': 'Budgets' }, [el('button', {
-          type: 'button', class: 'preset' + (none ? ' is-on' : ''), 'aria-pressed': String(none), text: 'None',
+          type: 'button', class: 'preset' + (none ? ' is-on' : ''), 'aria-pressed': String(none), text: 'None', 'data-k': 'none',
           'aria-label': 'No budget: just count what the words cost', onclick: () => app().setBudget(0, true)
         })].concat(PRESETS.map((v) => el('button', {
-          type: 'button', class: 'preset' + (v === tl.budget ? ' is-on' : ''), 'aria-pressed': String(v === tl.budget), text: money(v),
+          type: 'button', class: 'preset' + (v === tl.budget ? ' is-on' : ''), 'aria-pressed': String(v === tl.budget), text: money(v), 'data-k': String(v),
           'aria-label': money(v) + ', ' + (v / 10) + ' words, ' + PRESET_NOTE[v], onclick: () => app().setBudget(v, true)
         })))),
         form),
-      el('button', { type: 'button', class: 'tally-review', onclick: () => { UI.dismiss(dlg); app().toggleLens(); } },
+      el('button', { type: 'button', class: 'tally-review', 'data-k': 'review', onclick: () => { UI.dismiss(dlg); app().toggleLens(); } },
         icon('pencil'), el('span', { text: lens ? 'Stop reviewing' : 'Review this draft' }), TDW.Keys.combo('review') ? UI.kbd(TDW.Keys.combo('review')) : null));
+    if (had) {
+      const back = dlg.querySelector('[data-k="' + had + '"]') || dlg.querySelector('.preset.is-on');
+      if (back) back.focus({ preventScroll: true });
+    }
   }
 
   function openTally() {
