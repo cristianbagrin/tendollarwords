@@ -283,6 +283,8 @@ html.is-dragging-draft, html.is-dragging-draft * { cursor: grabbing !important; 
 }
 .picker-row.is-none { font: 500 13px/1 var(--font-ui); color: var(--ink-2); }
 .picker-row.is-on { color: var(--blue); }
+.picker-row.is-active { background: var(--hover); }
+.picker-list:focus-within .picker-row.is-active:not(:focus) { background: transparent; }
 .picker-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker-crumb { color: var(--ink-3); }
 .picker-sub { flex: none; font: 400 12px/1 var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -676,7 +678,14 @@ html.drafts-moving .bench { transition: left 300ms var(--spring), opacity 400ms 
 .pn-of { font-variant-numeric: tabular-nums; }
 .pn-btn:not(.is-empty):active, .pn-up:active { transform: scale(.97); background: var(--press); }
 @media (hover: hover) and (pointer: fine) { .pn-btn:not(.is-empty):hover, .pn-up:hover { background: var(--hover); color: var(--ink); } }
-@media (max-width: 600px) { .pn-btn { height: 44px; padding: 0 8px; font-size: 14px; } .pn-up { max-width: 120px; } }
+/* A phone: the project on its own line, the neighbors below with the whole width to share. */
+@media (max-width: 600px) {
+  .part-nav { grid-template-columns: 1fr 1fr; grid-template-areas: "up up" "prev next"; row-gap: 2px; }
+  .pn-up { grid-area: up; justify-self: center; max-width: 100%; }
+  .pn-prev { grid-area: prev; }
+  .pn-next { grid-area: next; }
+  .pn-btn { height: 44px; padding: 0 8px; font-size: 15px; }
+}
 
 /* Read as one: its contents, and a pencil beside each part that opens it. */
 .reader-sec { scroll-margin-top: var(--s5); }

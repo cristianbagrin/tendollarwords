@@ -468,7 +468,15 @@
     render();
     if (TDW.Project) TDW.Project.render();
     if (app().state.draft === d && TDW.Spine) TDW.Spine.render();
-    const undo = () => { try { Store.move(d.id, { parentId: was.parentId, order: was.order }); } catch (_) { /* gone */ } render(); if (TDW.Project) TDW.Project.render(); if (TDW.Spine && app().state.draft) TDW.Spine.render(); };
+    let back = false;
+    const undo = () => {
+      if (back) return false;
+      back = true;
+      try { Store.move(d.id, { parentId: was.parentId, order: was.order }); } catch (_) { /* gone */ }
+      render(); if (TDW.Project) TDW.Project.render(); if (TDW.Spine && app().state.draft) TDW.Spine.render();
+    };
+    // ⌘Z puts it back too, like the toast's Undo (a reorder at the same level as well).
+    app().did(was.parentId !== d.parentId ? 'moved “' + P().nameOf(d) + '”' : 'reordered', undo, null);
     if (was.parentId !== d.parentId) toast(parent ? 'Moved into “' + P().nameOf(parent) + '”' : 'Moved out', { label: 'Undo', run: undo });
   }
 
@@ -496,12 +504,15 @@
       }
       if (!found.length) rows.push(el('li', { class: 'dr-empty', text: q ? 'No draft matches.' : 'No other drafts yet.' }));
       list.replaceChildren(...rows);
+      // While you type, the row Enter takes is lit.
+      const first = list.querySelector('.picker-row:not(.is-none)');
+      if (first && q) first.classList.add('is-active');
     };
     input.addEventListener('input', draw);
     // Enter takes the first match; the arrows walk the list (and back up to the field).
     const rowsNow = () => [...list.querySelectorAll('.picker-row')];
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); const f = list.querySelector('.picker-row:not(.is-none)') || (input.value.trim() ? null : list.querySelector('.picker-row')); if (f) f.click(); }
+      if (e.key === 'Enter') { e.preventDefault(); const f = list.querySelector('.picker-row.is-active') || list.querySelector('.picker-row:not(.is-none)') || (input.value.trim() ? null : list.querySelector('.picker-row')); if (f) f.click(); }
       if (e.key === 'ArrowDown') { const r = rowsNow(); if (r.length) { e.preventDefault(); r[0].focus(); } }
     });
     list.addEventListener('keydown', (e) => {

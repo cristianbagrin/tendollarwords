@@ -81,10 +81,16 @@
     const words = String(q || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
     const row = (d, crumb) => ({ d, parts: h.childrenOf(d.id).filter((c) => !ex.has(c.id)).length, crumb: crumb || '' });
     if (words.length) {
+      // Projects first (newest first), then loose drafts (newest first), then parts in reading
+      // order, so "river" offers The River Book before its chapters, and its chapters in order.
+      const reading = new Map();
+      const walk = (id, dep) => { if (dep > 50) return; for (const c of h.childrenOf(id)) { reading.set(c.id, reading.size); walk(c.id, dep + 1); } };
+      walk(null, 0);
+      const rank = (d) => (h.childrenOf(d.id).length ? 0 : h.ancestorsOf(d.id).length ? 2 : 1);
       return h.all.filter((d) => !ex.has(d.id))
         .map((d) => ({ d, crumb: h.ancestorsOf(d.id).slice().reverse().map(nameOf).join(' › ') }))
         .filter((x) => { const hay = (nameOf(x.d) + ' ' + x.crumb).toLowerCase(); return words.every((w) => hay.includes(w)); })
-        .sort((a, b) => newest(a.d, b.d))
+        .sort((a, b) => rank(a.d) - rank(b.d) || (rank(a.d) === 2 ? (reading.get(a.d.id) ?? 0) - (reading.get(b.d.id) ?? 0) : newest(a.d, b.d)))
         .map((x) => row(x.d, x.crumb));
     }
     const top = h.childrenOf(null).filter((d) => !ex.has(d.id)).sort(newest);
@@ -519,7 +525,8 @@
       document.body.append(reader);
     }
     const name = nameOf(m.root);
-    const words = TDW.Engine.countWords(m.md.replace(/^#{1,3} .*$/gm, ''));
+    // What the project's page says it costs: every draft's own words, as each page counts them.
+    const words = m.sections.reduce((n, x) => n + wordsOf(x.d, liveText(x.d)), 0);
     const copy = async () => {
       const html = TDW.Formats.toHTML(m.md.replace(/\n\n/g, '\n'));
       const tries = [
@@ -591,7 +598,13 @@
       TDW.Blocks.addMenuItem({ label: 'Move to another draft…', run: (a, b) => blocksToDraft(a, b) });
     }
     if (TDW.Blocks && TDW.Blocks.addSlashItem) {
-      TDW.Blocks.addSlashItem({ label: 'New part', icon: '+', hint: 'a chapter of this draft', words: 'new part chapter section page subpage project book', group: 'Project', run: () => { const d = openDraft(); if (d) newPart(d.id); } });
+      // In a part (with no parts of its own), a new part is the next one of its project.
+      TDW.Blocks.addSlashItem({ label: 'New part', icon: '+', hint: 'a chapter of this draft, or the next one', words: 'new part chapter section page subpage project book next', group: 'Project', run: () => {
+        const d = openDraft();
+        if (!d) return;
+        const p = d.parentId && Store().getDraft(d.parentId);
+        if (p && !Store().children(d.id).length) newPart(p.id, '', { after: d.id }); else newPart(d.id);
+      } });
       TDW.Blocks.addSlashItem({ label: 'Turn into a new part', icon: '↳', hint: 'this block', words: 'turn into part page chapter subpage split move out', group: 'Project', run: (line) => { if (TDW.Editor.block(line) && TDW.Editor.block(line).vis.trim()) blocksToPart(line, line); else TDW.UI.toast('Write something first, or pick the blocks to move.'); } });
       TDW.Blocks.addSlashItem({ label: 'Move to a project', icon: '→', hint: 'this draft', words: 'move to project book parent put into add part of', group: 'Project', run: () => { const d = openDraft(); if (d && TDW.Drafts) TDW.Drafts.moveTo(d, document.getElementById('spine-title')); } });
     }
