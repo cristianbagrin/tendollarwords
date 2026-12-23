@@ -706,15 +706,23 @@
   function mark() {
     // One stop for Tab in the list (the arrows move within it).
     settingsDlg.querySelectorAll('.st-toc-item').forEach((b) => { b.setAttribute('aria-current', String(b.dataset.k === section)); b.tabIndex = b.dataset.k === section ? 0 : -1; });
+    // Focus in the list goes with the highlight, so two items never look chosen at once.
+    const f = document.activeElement;
+    if (f && f.classList && f.classList.contains('st-toc-item') && f.dataset.k !== section) {
+      const to = settingsDlg.querySelector('.st-toc-item[data-k="' + section + '"]');
+      if (to) to.focus({ preventScroll: true });
+    }
     // The phone's strip keeps the current chip in view.
     const on = settingsDlg.querySelector('.st-toc-item[aria-current="true"]');
     const toc = on && on.parentElement;
     if (on && toc.scrollWidth > toc.clientWidth + 1) toc.scrollTo({ left: on.offsetLeft - (toc.clientWidth - on.offsetWidth) / 2, behavior: reduced() ? 'auto' : 'smooth' });
   }
   function spy() {
-    if (jumping) return;
     const b = bodyEl();
     if (!b) return;
+    // Scrolled: the top of the page fades out under the ×, so nothing sits sharp behind it.
+    b.classList.toggle('is-scrolled', b.scrollTop > 4);
+    if (jumping) return;
     const all = [...b.querySelectorAll('.st-sec:not([hidden])')];
     if (!all.length) return;
     const line = b.getBoundingClientRect().top + b.clientHeight / 4;

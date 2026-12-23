@@ -201,3 +201,18 @@ test('the manuscript hands each draft its own piece, for the reader’s contents
   eq(secs[2].md, '## Chapter 2\n\nWords of chapter 2.');
   eq(secs.map((x) => x.md).join('\n\n') + '\n', md);
 });
+
+test('search finds words in the text, and a name hit ranks above a text hit', () => {
+  const { P } = browser();
+  const name = { title: 'The River Book', text: 'The River Book', tags: [] };
+  const body = { title: 'Chapter one', text: 'Chapter one\n\nWe waded into the river at dawn.', tags: [] };
+  const none = { title: 'Grocery', text: 'Coffee beans', tags: [] };
+  assert.equal(P.hit(name, 'river'), 2);
+  assert.equal(P.hit(body, 'river'), 1);
+  assert.equal(P.hit(none, 'river'), 0);
+  assert.equal(P.hit(none, 'grocery coffee'), 1);
+  assert.ok(P.passes(body, {}, 'river dawn'));
+  assert.ok(!P.passes(none, {}, 'river'));
+  assert.equal(P.snippet(body, 'river').includes('Chapter one'), false);
+  assert.ok(P.snippet(body, 'river').includes('river at dawn'));
+});
