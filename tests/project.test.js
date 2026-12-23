@@ -182,7 +182,10 @@ test('the project picker lists projects, then drafts, newest first; parts only w
   at(z, 500);
   // Moving a chapter: it and nothing under it is offered; search finds parts with their book.
   const ex = new Set([ch[0].id]);
-  eq(names(P.pickRows(h(ex), 'chapter')), ['Chapter 3 in Book', 'Chapter 5 in Book', 'Chapter 4 in Book', 'Chapter 2 in Book']);
+  eq(names(P.pickRows(h(ex), 'chapter')), ['Chapter 2 in Book', 'Chapter 3 in Book', 'Chapter 4 in Book', 'Chapter 5 in Book']);
+  // A search that finds a project and its parts offers the project first, then loose drafts, then the parts in order.
+  eq(names(P.pickRows(h(new Set()), 'book')), ['Book (5)', 'Chapter 1 in Book', 'Chapter 2 in Book', 'Chapter 3 in Book', 'Chapter 4 in Book', 'Chapter 5 in Book']);
+  eq(names(P.pickRows(h(new Set()), 'o')).slice(0, 4), ['Book (5)', 'Old essays (1)', 'Loose Z', 'Loose A']);
   eq(names(P.pickRows(h(ex), 'book 4')), ['Chapter 4 in Book']);
   // The book, being moved, can't go in itself or its chapters; with no projects left, one plain list.
   const ex2 = new Set([b.id].concat(ch.map((c) => c.id), [old.id, oldPart.id]));
